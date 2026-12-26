@@ -79,7 +79,7 @@ export function createTwiggyMcpServer(user: AuthUser): McpServer {
     "search_restaurants",
     {
       title: "Search Restaurants",
-      description: `Search Twiggy restaurants and dishes respecting the authenticated user's diet, allergens, city, and budget preferences. Supports filters for cuisine, veg_only (tighten-only), max_price, min_rating, max_eta_minutes, spice range (0-5), exclude_allergens, and open_only. ${UNTRUSTED_DATA_NOTICE}`,
+      description: `Search Twiggy restaurants and dishes respecting the authenticated user's diet, allergens, city, and budget preferences. Supports filters for cuisine, veg_only (tighten-only), max_price, min_rating, max_eta_minutes, spice range (0-5), exclude_allergens, and open_only. Also returns top_matching_dishes — a flat cross-restaurant list of compliant dishes from open restaurants sorted by price/ETA/rating so you can pick matching dishes immediately without calling get_menu on many restaurants. ${UNTRUSTED_DATA_NOTICE}`,
       inputSchema: searchRestaurantsInputSchema,
     },
     async (input) => runTool(() => searchRestaurants(user, input)),

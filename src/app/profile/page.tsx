@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   UserCircle2,
   ShieldCheck,
@@ -13,8 +14,23 @@ import {
   Loader2,
   Save,
   AlertTriangle,
+  Trash2,
+  LogOut,
+  Shield,
 } from "lucide-react";
 import { ALLERGENS, CITIES, DIETS, type City, type Diet } from "@/lib/types";
+
+interface ActiveTokenItem {
+  id: string;
+  label?: string;
+  scope?: string;
+  prefix?: string;
+  maskedPrefix?: string;
+  lastUsedAt?: string | null;
+  expiresAt?: string | null;
+  createdAt?: string | null;
+  revokedAt?: string | null;
+}
 
 interface UserProfile {
   id?: string;
@@ -32,6 +48,7 @@ function formatAllergen(a: string): string {
 }
 
 export default function ProfilePage() {
+  const router = useRouter();
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [loading, setLoading] = useState(true);
   const [unauthorized, setUnauthorized] = useState(false);
@@ -46,6 +63,28 @@ export default function ProfilePage() {
   const [tokenError, setTokenError] = useState<string | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [origin, setOrigin] = useState("http://localhost:3000");
+
+  // Active sessions & MCP tokens manager
+  const [tokens, setTokens] = useState<ActiveTokenItem[]>([]);
+  const [tokensLoading, setTokensLoading] = useState(true);
+  const [revokingId, setRevokingId] = useState<string | null>(null);
+  const [signingOutAll, setSigningOutAll] = useState(false);
+
+  const loadTokens = useCallback(async () => {
+    setTokensLoading(true);
+    try {
+      const res = await fetch("/api/profile/tokens", { credentials: "include" });
+      if (res.ok) {
+        const data = await res.json();
+        const list = (data?.tokens ?? data ?? []) as ActiveTokenItem[];
+        setTokens(Array.isArray(list) ? list : []);
+      }
+    } catch {
+      // ignore
+    } finally {
+      setTokensLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
     if (typeof window !== "undefined") {
@@ -74,11 +113,12 @@ export default function ProfilePage() {
           defaultBudget: Number(u.defaultBudget ?? 500),
         });
         setLoading(false);
+        void loadTokens();
       })
       .catch(() => {
         setLoading(false);
       });
-  }, []);
+  }, [loadTokens]);
 
   function toggleAllergen(a: string) {
     setProfile((prev) => {
@@ -142,11 +182,50 @@ export default function ProfilePage() {
         );
       } else if (data?.token) {
         setMcpToken(String(data.token));
+        void loadTokens();
       }
     } catch {
       setTokenError("Network error while generating token.");
     } finally {
       setMinting(false);
+    }
+  }
+
+  async function handleRevokeToken(tokenId: string) {
+    setRevokingId(tokenId);
+    setTokenError(null);
+    try {
+      const res = await fetch("/api/profile/tokens", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ tokenId }),
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => null);
+        setTokenError(data?.error?.message ?? "Failed to revoke token.");
+      } else {
+        setTokens((prev) => prev.filter((t) => t.id !== tokenId));
+      }
+    } catch {
+      setTokenError("Network error while revoking token.");
+    } finally {
+      setRevokingId(null);
+    }
+  }
+
+  async function handleSignOutAll() {
+    setSigningOutAll(true);
+    try {
+      await fetch("/api/auth/logout-all", {
+        method: "POST",
+        credentials: "include",
+      });
+      router.push("/auth");
+      router.refresh();
+    } catch {
+      setTokenError("Network error while signing out all devices.");
+      setSigningOutAll(false);
     }
   }
 
@@ -500,6 +579,115 @@ export default function ProfilePage() {
           </div>
         </section>
       </div>
+
+      {/* Active Sessions & MCP Tokens */}
+      <section className="rounded-2xl border border-[#E8E2D9] bg-white p-6 shadow-[0_2px_10px_rgba(28,25,23,0.04)] space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#F2EDE5] pb-3">
+          <div className="flex items-center gap-2">
+            <Shield className="h-5 w-5 text-[#1C1917]" />
+            <div>
+              <h2 className="text-base font-bold text-[#1C1917]">
+                Active Sessions &amp; MCP Tokens
+              </h2>
+              <p className="text-xs text-[#6B635B]">
+                Revoke individual tokens or sign out of every connected device immediately.
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            disabled={signingOutAll}
+            onClick={() => void handleSignOutAll()}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[#FECACA] bg-[#FEF2F2] px-3.5 py-2 text-xs font-bold text-[#B91C1C] hover:bg-[#FEE2E2] disabled:opacity-50 transition-colors cursor-pointer"
+          >
+            {signingOutAll ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <LogOut className="h-3.5 w-3.5" />
+            )}
+            Sign Out All Devices
+          </button>
+        </div>
+
+        {tokensLoading ? (
+          <div className="flex items-center justify-center py-6">
+            <Loader2 className="h-5 w-5 animate-spin text-[#E8531E]" />
+          </div>
+        ) : tokens.length === 0 ? (
+          <p className="py-4 text-center text-xs text-[#6B635B]">
+            No active tokens found.
+          </p>
+        ) : (
+          <div className="divide-y divide-[#F2EDE5]">
+            {tokens.map((tok) => {
+              const scope = tok.scope ?? "web";
+              const scopeBadge =
+                scope === "mcp"
+                  ? "bg-[#FFF1EB] text-[#E8531E] border-[#FFD5C4]"
+                  : scope === "internal"
+                  ? "bg-[#FFFBEB] text-[#B45309] border-[#FDE68A]"
+                  : "bg-[#ECFDF5] text-[#15803D] border-[#BBF7D0]";
+              const prefix = tok.maskedPrefix ?? tok.prefix ?? "twg_…";
+              const busy = revokingId === tok.id;
+
+              return (
+                <div
+                  key={tok.id}
+                  className="flex flex-wrap items-center justify-between gap-3 py-3 text-xs"
+                >
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-bold text-[#1C1917]">
+                        {tok.label ?? "API Token"}
+                      </span>
+                      <span
+                        className={`rounded-full border px-2 py-0.5 font-mono text-[10px] font-semibold uppercase ${scopeBadge}`}
+                      >
+                        {scope}
+                      </span>
+                      <code className="rounded bg-[#FAF8F5] border border-[#E8E2D9] px-1.5 py-0.5 font-mono text-[10px] text-[#6B635B]">
+                        {prefix}
+                      </code>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-3 text-[11px] text-[#6B635B]">
+                      <span>
+                        Last used:{" "}
+                        {tok.lastUsedAt
+                          ? new Date(tok.lastUsedAt).toLocaleString("en-IN", {
+                              dateStyle: "short",
+                              timeStyle: "short",
+                            })
+                          : "Never"}
+                      </span>
+                      {tok.expiresAt && (
+                        <span>
+                          Expires:{" "}
+                          {new Date(tok.expiresAt).toLocaleDateString("en-IN", {
+                            dateStyle: "medium",
+                          })}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void handleRevokeToken(tok.id)}
+                    className="inline-flex items-center gap-1 rounded-lg border border-[#E8E2D9] bg-white px-2.5 py-1.5 text-[11px] font-semibold text-[#B91C1C] hover:border-[#FECACA] hover:bg-[#FEF2F2] disabled:opacity-50 cursor-pointer"
+                  >
+                    {busy ? (
+                      <Loader2 className="h-3 w-3 animate-spin" />
+                    ) : (
+                      <Trash2 className="h-3 w-3" />
+                    )}
+                    Revoke
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
     </div>
   );
 }

@@ -26,12 +26,15 @@ function getPool(): Pool {
   const pool = new Pool({
     connectionString,
     ssl: isLocal ? undefined : { rejectUnauthorized: false },
-    max: 10,
+    max: process.env.NODE_ENV === "production" ? 3 : 10,
+    idleTimeoutMillis: 10_000,
+    connectionTimeoutMillis: 5_000,
+    statement_timeout: 8_000,
+    allowExitOnIdle: true,
   });
 
-  if (process.env.NODE_ENV !== "production") {
-    globalThis.__twiggyPgPool = pool;
-  }
+  // Always cache globally so warm serverless isolates reuse the same pool.
+  globalThis.__twiggyPgPool = pool;
 
   return pool;
 }

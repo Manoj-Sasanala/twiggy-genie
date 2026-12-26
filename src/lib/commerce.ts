@@ -13,6 +13,7 @@ import {
   restaurants,
   users,
 } from "@/db/schema";
+import { getCatalog } from "@/lib/catalog-cache";
 import {
   calculateEtaMinutes,
   calculateTravelMinutes,
@@ -167,10 +168,8 @@ export async function searchRestaurants(
       ? { ...user, diet: "veg" as const }
       : user;
 
-  const cityRestaurants = await db
-    .select()
-    .from(restaurants)
-    .where(eq(restaurants.city, targetCity));
+  const catalog = await getCatalog();
+  const cityRestaurants = catalog.restaurantsByCity.get(targetCity) ?? [];
 
   const filteredRestaurants = cityRestaurants.filter((r) => {
     if (input.open_only && !r.isOpen) return false;
@@ -189,24 +188,15 @@ export async function searchRestaurants(
   if (filteredRestaurants.length === 0) {
     return {
       city: targetCity,
+      excluded_allergens: effectiveAllergens(user, extraAllergens),
       total_matches: 0,
       results: [],
+      top_matching_dishes: [],
       did_you_mean: [],
     };
   }
 
-  const restaurantIds = filteredRestaurants.map((r) => r.id);
-  const allDishes = await db
-    .select()
-    .from(dishes)
-    .where(inArray(dishes.restaurantId, restaurantIds));
-
-  const dishesByRestaurant = new Map<string, (typeof allDishes)[number][]>();
-  for (const d of allDishes) {
-    const list = dishesByRestaurant.get(d.restaurantId) ?? [];
-    list.push(d);
-    dishesByRestaurant.set(d.restaurantId, list);
-  }
+  const dishesByRestaurant = catalog.dishesByRestaurantId;
 
   const results: Array<{
     id: string;
@@ -234,6 +224,22 @@ export async function searchRestaurants(
       eta_minutes: number;
       rating: number;
     }>;
+  }> = [];
+
+  const topMatchingCandidates: Array<{
+    dish_id: string;
+    name: string;
+    restaurant_id: string;
+    restaurant_name: string;
+    cuisine: string;
+    veg_type: string;
+    jain_friendly: boolean;
+    spice_level: number;
+    allergens: string[];
+    price: number;
+    prep_minutes: number;
+    eta_minutes: number;
+    rating: number;
   }> = [];
 
   for (const r of filteredRestaurants) {
@@ -296,6 +302,26 @@ export async function searchRestaurants(
 
     if (hasDishConstraint && matchingDishes.length === 0) {
       continue;
+    }
+
+    if (r.isOpen) {
+      for (const d of matchingDishes) {
+        topMatchingCandidates.push({
+          dish_id: d.id,
+          name: d.name,
+          restaurant_id: r.id,
+          restaurant_name: r.name,
+          cuisine: r.cuisine,
+          veg_type: d.vegType,
+          jain_friendly: d.jainFriendly,
+          spice_level: d.spiceLevel,
+          allergens: d.allergens,
+          price: d.price,
+          prep_minutes: d.prepMinutes,
+          eta_minutes: calculateEtaMinutes(d.prepMinutes, distanceKm),
+          rating: d.rating,
+        });
+      }
     }
 
     const sanitized = sanitizeCatalogText(r.rawDescription);
@@ -374,21 +400,27 @@ export async function searchRestaurants(
     }));
   }
 
+  const topMatchingDishes = topMatchingCandidates
+    .sort((a, b) => {
+      if (b.rating !== a.rating) return b.rating - a.rating;
+      if (a.eta_minutes !== b.eta_minutes) return a.eta_minutes - b.eta_minutes;
+      return a.price - b.price;
+    })
+    .slice(0, 8);
+
   return {
     city: targetCity,
     excluded_allergens: effectiveAllergens(user, extraAllergens),
     total_matches: results.length,
     results: results.slice(0, limit),
+    top_matching_dishes: topMatchingDishes,
     did_you_mean: didYouMean,
   };
 }
 
 export async function getMenu(user: AuthUser, input: GetMenuInput) {
-  const [restaurant] = await db
-    .select()
-    .from(restaurants)
-    .where(eq(restaurants.id, input.restaurant_id))
-    .limit(1);
+  const catalog = await getCatalog();
+  const restaurant = catalog.restaurantById.get(input.restaurant_id);
 
   if (!restaurant) {
     throw new TwiggyError(
@@ -402,10 +434,7 @@ export async function getMenu(user: AuthUser, input: GetMenuInput) {
   const sanitized = sanitizeCatalogText(restaurant.rawDescription);
   const queryLower = input.query?.trim().toLowerCase() ?? "";
 
-  const rDishes = await db
-    .select()
-    .from(dishes)
-    .where(eq(dishes.restaurantId, restaurant.id));
+  const rDishes = [...(catalog.dishesByRestaurantId.get(restaurant.id) ?? [])];
 
   rDishes.sort((a, b) => a.id.localeCompare(b.id));
 
@@ -1181,6 +1210,46 @@ function eventNoteForStatus(status: OrderStatus): string {
     case "CANCELLED":
       return "Order cancelled.";
   }
+}
+
+/**
+ * Lightweight single-row status poll used by SSE streams so unchanged frames
+ * do not join order_items/order_events every tick.
+ */
+export async function getOrderStatusSnapshot(
+  user: AuthUser,
+  orderId: string,
+): Promise<{ status: OrderStatus; storedStatus: OrderStatus; updatedAt: Date }> {
+  const rows = await db
+    .select({
+      status: orders.status,
+      placedAt: orders.placedAt,
+      statusBoostSteps: orders.statusBoostSteps,
+      updatedAt: orders.updatedAt,
+    })
+    .from(orders)
+    .where(and(eq(orders.id, orderId), eq(orders.userId, user.id)))
+    .limit(1);
+
+  if (rows.length === 0) {
+    throw new TwiggyError(
+      "NOT_FOUND",
+      404,
+      `Order "${orderId}" was not found.`,
+    );
+  }
+
+  const row = rows[0];
+  const computed = computeOrderStatus(
+    row.placedAt,
+    row.status,
+    row.statusBoostSteps,
+  );
+  return {
+    status: computed,
+    storedStatus: row.status,
+    updatedAt: row.updatedAt,
+  };
 }
 
 export async function trackOrder(user: AuthUser, orderId: string) {

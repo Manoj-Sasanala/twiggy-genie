@@ -6,7 +6,12 @@ import {
   type ModelMessage,
   type ToolSet,
 } from "ai";
-import { estimateCostUsd, getLanguageModel } from "@/lib/agent/provider";
+import {
+  estimateCostUsd,
+  getFallbackLanguageModel,
+  getLanguageModel,
+  type ResolvedLanguageModel,
+} from "@/lib/agent/provider";
 import {
   buildGenieSystemPrompt,
   getIstTimeSlot,
@@ -72,6 +77,92 @@ export interface RunGenieTurnInput {
   onEvent?: (event: GenieStreamEvent) => void | Promise<void>;
 }
 
+export const MUTATING_TOOLS = new Set([
+  "add_to_cart",
+  "update_cart_item",
+  "place_order",
+]);
+
+export const LLM_TURN_TIMEOUT_MS = 25_000;
+
+export function isTransientLlmError(err: unknown): boolean {
+  if (!err) return false;
+  const obj = typeof err === "object" ? (err as Record<string, unknown>) : null;
+  const status =
+    typeof obj?.statusCode === "number"
+      ? obj.statusCode
+      : typeof obj?.status === "number"
+        ? obj.status
+        : undefined;
+  if (status !== undefined && [408, 429, 500, 502, 503, 504].includes(status)) {
+    return true;
+  }
+  const name = obj && typeof obj.name === "string" ? obj.name : "";
+  if (name === "AbortError" || name === "TimeoutError") return true;
+  const message =
+    err instanceof Error
+      ? err.message
+      : typeof err === "string"
+        ? err
+        : String(err);
+  return /\b(?:408|429|500|502|503|504)\b|rate\s*limit|too\s+many\s+requests|overloaded|timed?\s*out|timeout|network|econnreset|etimedout|fetch\s+failed|socket\s+hang\s+up|aborted/i.test(
+    message,
+  );
+}
+
+export interface ExecuteWithResilienceOptions<T> {
+  primary: ResolvedLanguageModel;
+  fallback: ResolvedLanguageModel | null;
+  hasSideEffects: () => boolean;
+  run: (resolved: ResolvedLanguageModel, attempt: number) => Promise<T>;
+  sleep?: (ms: number) => Promise<void>;
+  jitterMs?: () => number;
+}
+
+export async function executeWithResilience<T>(
+  options: ExecuteWithResilienceOptions<T>,
+): Promise<{
+  value: T;
+  resolved: ResolvedLanguageModel;
+  fallbackUsed: boolean;
+  attempts: number;
+}> {
+  const sleepFn =
+    options.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+  const jitterFn =
+    options.jitterMs ?? (() => 400 + Math.floor(Math.random() * 501));
+
+  let lastError: unknown;
+  let attempts = 0;
+
+  // Up to 2 attempts on primary (initial + 1 jittered retry on transient pre-mutation error).
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    attempts++;
+    try {
+      const value = await options.run(options.primary, attempt);
+      return { value, resolved: options.primary, fallbackUsed: false, attempts };
+    } catch (err) {
+      lastError = err;
+      const canRetry =
+        attempt === 1 && isTransientLlmError(err) && !options.hasSideEffects();
+      if (canRetry) {
+        await sleepFn(jitterFn());
+        continue;
+      }
+      break;
+    }
+  }
+
+  // Fallback to secondary provider only if no side effects occurred.
+  if (options.fallback && !options.hasSideEffects()) {
+    attempts++;
+    const value = await options.run(options.fallback, attempts);
+    return { value, resolved: options.fallback, fallbackUsed: true, attempts };
+  }
+
+  throw lastError;
+}
+
 export interface RunGenieTurnResult {
   text: string;
   toolCalls: ToolCallTrace[];
@@ -84,6 +175,8 @@ export interface RunGenieTurnResult {
   };
   costUsd: number;
   latencyMs: number;
+  llmMs: number;
+  fallbackUsed: boolean;
   provider: string;
   modelId: string;
   gate: PlaceOrderGateResult;
@@ -326,7 +419,8 @@ export async function runGenieTurn(
     confirmAction,
   );
 
-  const { provider, modelId, model } = getLanguageModel();
+  const primaryModel = getLanguageModel();
+  const fallbackModel = getFallbackLanguageModel(primaryModel.provider);
   const systemPrompt =
     buildGenieSystemPrompt(user, preferences, timeSlot, cartSummary) +
     buildGateAddendum(gate, activeConfirmation);
@@ -346,6 +440,8 @@ export async function runGenieTurn(
   let previewData: Record<string, unknown> | null = null;
   let orderPlacedData: Record<string, unknown> | null = null;
   let callCounter = 0;
+  let emittedText = false;
+  let ranMutatingTool = false;
 
   try {
     const rawTools = await mcpClient.tools();
@@ -377,6 +473,10 @@ export async function runGenieTurn(
               ...argsObj,
               high_value_confirmed: gate.allowHighValueConfirm === true,
             };
+          }
+
+          if (MUTATING_TOOLS.has(toolName)) {
+            ranMutatingTool = true;
           }
 
           await onEvent?.({
@@ -446,61 +546,84 @@ export async function runGenieTurn(
       } as ToolSet[string];
     }
 
-    let text = "";
-    let usage = { inputTokens: 0, outputTokens: 0, totalTokens: 0 };
+    const llmStartedAt = Date.now();
+    const {
+      value: llmOutput,
+      resolved: usedModel,
+      fallbackUsed,
+    } = await executeWithResilience({
+      primary: primaryModel,
+      fallback: fallbackModel,
+      hasSideEffects: () => emittedText || ranMutatingTool,
+      run: async (resolved) => {
+        const abortSignal = AbortSignal.timeout(LLM_TURN_TIMEOUT_MS);
+        let attemptText = "";
 
-    if (stream) {
-      const result = streamText({
-        model,
-        system: systemPrompt,
-        messages,
-        tools: wrappedTools,
-        stopWhen: stepCountIs(10),
-        temperature: 0.2,
-      });
+        if (stream) {
+          const result = streamText({
+            model: resolved.model,
+            system: systemPrompt,
+            messages,
+            tools: wrappedTools,
+            stopWhen: stepCountIs(10),
+            temperature: 0.2,
+            abortSignal,
+          });
 
-      for await (const delta of result.textStream) {
-        if (delta) {
-          text += delta;
-          await onEvent?.({ type: "text", delta });
+          for await (const delta of result.textStream) {
+            if (delta) {
+              emittedText = true;
+              attemptText += delta;
+              await onEvent?.({ type: "text", delta });
+            }
+          }
+
+          const finalUsage = await result.totalUsage;
+          return {
+            text: attemptText,
+            usage: extractUsageNumbers(finalUsage),
+          };
         }
-      }
 
-      const finalUsage = await result.totalUsage;
-      usage = extractUsageNumbers(finalUsage);
-    } else {
-      const result = await generateText({
-        model,
-        system: systemPrompt,
-        messages,
-        tools: wrappedTools,
-        stopWhen: stepCountIs(10),
-        temperature: 0.2,
-      });
-      text = result.text;
-      usage = extractUsageNumbers(result.totalUsage);
-      if (text) {
-        await onEvent?.({ type: "text", delta: text });
-      }
-    }
+        const result = await generateText({
+          model: resolved.model,
+          system: systemPrompt,
+          messages,
+          tools: wrappedTools,
+          stopWhen: stepCountIs(10),
+          temperature: 0.2,
+          abortSignal,
+        });
+        attemptText = result.text;
+        const usage = extractUsageNumbers(result.totalUsage);
+        if (attemptText) {
+          emittedText = true;
+          await onEvent?.({ type: "text", delta: attemptText });
+        }
+        return { text: attemptText, usage };
+      },
+    });
+    const llmMs = Date.now() - llmStartedAt;
 
     const costUsd = estimateCostUsd(
-      provider,
-      modelId,
-      usage.inputTokens,
-      usage.outputTokens,
+      usedModel.provider,
+      usedModel.modelId,
+      llmOutput.usage.inputTokens,
+      llmOutput.usage.outputTokens,
     );
 
     return {
-      text,
+      text: llmOutput.text,
       toolCalls,
       previewData,
       orderPlacedData,
-      usage,
+      usage: llmOutput.usage,
       costUsd,
       latencyMs: Date.now() - startedAt,
-      provider,
-      modelId,
+      llmMs,
+      fallbackUsed,
+      provider: usedModel.provider,
+      modelId: usedModel.modelId,
       gate,
     };
   } finally {

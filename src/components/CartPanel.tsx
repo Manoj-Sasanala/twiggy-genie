@@ -109,18 +109,49 @@ export function CartPanel({
 }: CartPanelProps) {
   const [busyDishId, setBusyDishId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [optimisticQty, setOptimisticQty] = useState<Record<string, number>>({});
 
-  const items = cart?.items ?? [];
-  const subtotal = cart?.totals?.subtotal ?? cart?.subtotal ?? 0;
-  const deliveryFee =
-    cart?.totals?.delivery_fee ??
-    cart?.totals?.deliveryFee ??
-    cart?.delivery_fee ??
-    cart?.deliveryFee ??
-    0;
-  const gst = cart?.totals?.gst ?? cart?.gst ?? 0;
-  const total =
-    cart?.totals?.total ?? cart?.total ?? subtotal + deliveryFee + gst;
+  const rawItems = cart?.items ?? [];
+  const items = rawItems
+    .map((item) => {
+      const id = item.dish_id ?? item.dishId ?? "";
+      const override = optimisticQty[id];
+      const nextQty = override !== undefined ? override : item.quantity;
+      const unit = item.unit_price ?? item.unitPrice ?? item.price ?? 0;
+      return {
+        ...item,
+        quantity: nextQty,
+        line_total: unit * nextQty,
+        lineTotal: unit * nextQty,
+      };
+    })
+    .filter((item) => item.quantity > 0);
+
+  const hasOptimistic = Object.keys(optimisticQty).length > 0;
+  const computedSubtotal = items.reduce((sum, item) => {
+    const unit = item.unit_price ?? item.unitPrice ?? item.price ?? 0;
+    return sum + unit * item.quantity;
+  }, 0);
+  const subtotal = hasOptimistic
+    ? computedSubtotal
+    : cart?.totals?.subtotal ?? cart?.subtotal ?? computedSubtotal;
+  const deliveryFee = hasOptimistic
+    ? subtotal === 0
+      ? 0
+      : subtotal >= 250
+      ? 0
+      : 20
+    : cart?.totals?.delivery_fee ??
+      cart?.totals?.deliveryFee ??
+      cart?.delivery_fee ??
+      cart?.deliveryFee ??
+      0;
+  const gst = hasOptimistic
+    ? Math.round(subtotal * 0.05)
+    : cart?.totals?.gst ?? cart?.gst ?? Math.round(subtotal * 0.05);
+  const total = hasOptimistic
+    ? subtotal + deliveryFee + gst
+    : cart?.totals?.total ?? cart?.total ?? subtotal + deliveryFee + gst;
   const budget = cart?.user_budget ?? cart?.userBudget ?? 500;
   const budgetPct = budget > 0 ? Math.min(100, Math.round((total / budget) * 100)) : 0;
   const budgetExceeded = total > budget && total > 0;
@@ -131,6 +162,7 @@ export function CartPanel({
 
   async function updateQty(dishId: string, newQty: number) {
     setError(null);
+    setOptimisticQty((prev) => ({ ...prev, [dishId]: Math.max(0, newQty) }));
     setBusyDishId(dishId);
     try {
       const res = await fetch(
@@ -143,12 +175,28 @@ export function CartPanel({
       );
       if (!res.ok) {
         const data = await res.json().catch(() => null);
+        // Rollback optimistic update cleanly on error / guardrail block
+        setOptimisticQty((prev) => {
+          const next = { ...prev };
+          delete next[dishId];
+          return next;
+        });
         setError(data?.error?.message ?? "Could not update cart item.");
       } else {
         await onRefresh();
+        setOptimisticQty((prev) => {
+          const next = { ...prev };
+          delete next[dishId];
+          return next;
+        });
       }
     } catch {
-      setError("Network error while updating cart.");
+      setOptimisticQty((prev) => {
+        const next = { ...prev };
+        delete next[dishId];
+        return next;
+      });
+      setError("Network error while updating cart. Reverted item quantity.");
     } finally {
       setBusyDishId(null);
     }

@@ -12,6 +12,7 @@
     "test:watch": "vitest",
     "db:push": "drizzle-kit push --force",
     "db:seed": "tsx src/db/seed.ts",
+    "db:cleanup": "tsx scripts/cleanup-eval-data.ts",
     "eval": "tsx scripts/run-evals.ts"
   },
   "dependencies": {

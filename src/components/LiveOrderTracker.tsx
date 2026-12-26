@@ -59,7 +59,9 @@ export function LiveOrderTracker({
   onStatusChange,
 }: LiveOrderTrackerProps) {
   const [order, setOrder] = useState<TrackedOrder | null>(initialOrder ?? null);
-  const [connected, setConnected] = useState(false);
+  const [connState, setConnState] = useState<
+    "connecting" | "live" | "reconnecting" | "closed"
+  >("connecting");
   const [actionBusy, setActionBusy] = useState<"cancel" | "advance" | null>(
     null
   );
@@ -69,17 +71,14 @@ export function LiveOrderTracker({
     if (!orderId) return;
 
     let closedByTerminal = false;
+    setConnState("connecting");
     const es = new EventSource(
       `/api/orders/${encodeURIComponent(orderId)}/stream`
     );
 
-    es.onopen = () => {
-      setConnected(true);
-    };
-
-    es.onmessage = (event) => {
+    const handlePayload = (rawData: string) => {
       try {
-        const parsed = JSON.parse(event.data) as TrackedOrder & {
+        const parsed = JSON.parse(rawData) as TrackedOrder & {
           order?: TrackedOrder;
         };
         const nextOrder = parsed.order ?? parsed;
@@ -91,8 +90,10 @@ export function LiveOrderTracker({
             nextOrder.status === "CANCELLED"
           ) {
             closedByTerminal = true;
-            setConnected(false);
+            setConnState("closed");
             es.close();
+          } else {
+            setConnState("live");
           }
         }
       } catch {
@@ -100,9 +101,23 @@ export function LiveOrderTracker({
       }
     };
 
+    es.onopen = () => {
+      if (!closedByTerminal) setConnState("live");
+    };
+
+    // Named SSE event (`event: order`) from hardened stream
+    es.addEventListener("order", (event) => {
+      handlePayload((event as MessageEvent).data);
+    });
+
+    // Legacy unnamed SSE message fallback
+    es.onmessage = (event) => {
+      handlePayload(event.data);
+    };
+
     es.onerror = () => {
       if (!closedByTerminal) {
-        setConnected(false);
+        setConnState("reconnecting");
       }
     };
 
@@ -188,11 +203,19 @@ export function LiveOrderTracker({
       <div className="flex items-center justify-between gap-2 border-b border-[#E8E2D9] bg-[#FAF8F5] px-4 py-3">
         <div className="min-w-0">
           <div className="flex items-center gap-1.5">
-            {connected && !isCancelled && !isDelivered ? (
-              <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-[0.08em] text-[#15803D]">
-                <Radio className="h-3 w-3 animate-pulse" />
-                Live Tracking
-              </span>
+            {!isCancelled && !isDelivered ? (
+              connState === "live" ? (
+                <span className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.08em] text-[#15803D]">
+                  <span className="h-1.5 w-1.5 rounded-full bg-[#15803D] animate-pulse" />
+                  <Radio className="h-3 w-3" />
+                  Live
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.08em] text-[#B45309]">
+                  <span className="h-1.5 w-1.5 rounded-full bg-[#B45309] animate-pulse" />
+                  {connState === "reconnecting" ? "Reconnecting" : "Connecting"}
+                </span>
+              )
             ) : (
               <span
                 className={`text-[10px] font-bold uppercase tracking-[0.08em] ${

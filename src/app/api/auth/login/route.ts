@@ -9,10 +9,33 @@ import {
   toAuthUser,
   verifyPassword,
 } from "@/lib/auth";
+import { assertSameOriginForCookieAuth } from "@/lib/csrf";
+import {
+  applyRateLimitHeaders,
+  checkRateLimit,
+  getClientIp,
+} from "@/lib/rate-limit";
 import { loginInputSchema, TwiggyError } from "@/lib/types";
 
 export async function POST(req: Request) {
   try {
+    assertSameOriginForCookieAuth(req);
+    const ip = getClientIp(req);
+    const rl = await checkRateLimit(`auth:login:${ip}`, 10, 60_000);
+    if (!rl.allowed) {
+      const res = NextResponse.json(
+        {
+          error: {
+            code: "RATE_LIMITED",
+            message: "Too many login attempts. Please retry shortly.",
+          },
+        },
+        { status: 429 },
+      );
+      applyRateLimitHeaders(res.headers, rl);
+      return res;
+    }
+
     const body = await req.json();
     const input = loginInputSchema.parse(body);
     const emailLower = input.email.toLowerCase();
@@ -23,7 +46,7 @@ export async function POST(req: Request) {
       .where(eq(users.email, emailLower))
       .limit(1);
 
-    if (!user || !verifyPassword(input.password, user.passwordHash)) {
+    if (!user || !(await verifyPassword(input.password, user.passwordHash))) {
       throw new TwiggyError(
         "UNAUTHORIZED",
         401,
@@ -31,8 +54,9 @@ export async function POST(req: Request) {
       );
     }
 
-    const { token, expiresAt } = await mintApiToken(user.id, "web-session", 30);
+    const { token, expiresAt } = await mintApiToken(user.id, "web-session", 30, "web");
     const res = NextResponse.json({ user: toAuthUser(user), token });
+    applyRateLimitHeaders(res.headers, rl);
     setSessionCookie(res, token, expiresAt);
     return res;
   } catch (err) {

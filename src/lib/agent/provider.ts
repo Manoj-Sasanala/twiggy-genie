@@ -76,18 +76,30 @@ export function getProviderConfig(): {
   };
 }
 
-export function getLanguageModel(): ResolvedLanguageModel {
-  const { provider, modelId } = getProviderConfig();
+function defaultModelForProvider(provider: LlmProviderName): string {
+  if (provider === "meta") {
+    return process.env.META_MODEL?.trim() || "muse-ember-1.1";
+  }
+  if (provider === "groq") {
+    return process.env.GROQ_MODEL?.trim() || "llama-3.3-70b-versatile";
+  }
+  if (provider === "openrouter") {
+    return process.env.OPENROUTER_MODEL?.trim() || "google/gemini-2.5-flash";
+  }
+  return process.env.GEMINI_MODEL?.trim() || "gemini-2.5-flash";
+}
 
+function buildModelForProvider(
+  provider: LlmProviderName,
+  modelId: string,
+): ResolvedLanguageModel | null {
   if (provider === "meta") {
     const apiKey = (
       process.env.META_API_KEY ??
       process.env.MODEL_API_KEY ??
       ""
     ).trim();
-    if (!apiKey) {
-      throw new Error("META_API_KEY is required when LLM_PROVIDER=meta");
-    }
+    if (!apiKey) return null;
     const meta = createOpenAICompatible({
       name: "meta",
       baseURL: process.env.META_BASE_URL?.trim() || "https://api.meta.ai/v1",
@@ -98,9 +110,7 @@ export function getLanguageModel(): ResolvedLanguageModel {
 
   if (provider === "groq") {
     const apiKey = process.env.GROQ_API_KEY?.trim();
-    if (!apiKey) {
-      throw new Error("GROQ_API_KEY is required when LLM_PROVIDER=groq");
-    }
+    if (!apiKey) return null;
     const groq = createOpenAICompatible({
       name: "groq",
       baseURL: "https://api.groq.com/openai/v1",
@@ -111,9 +121,7 @@ export function getLanguageModel(): ResolvedLanguageModel {
 
   if (provider === "openrouter") {
     const apiKey = process.env.OPENROUTER_API_KEY?.trim();
-    if (!apiKey) {
-      throw new Error("OPENROUTER_API_KEY is required when LLM_PROVIDER=openrouter");
-    }
+    if (!apiKey) return null;
     const openrouter = createOpenAICompatible({
       name: "openrouter",
       baseURL: "https://openrouter.ai/api/v1",
@@ -127,11 +135,47 @@ export function getLanguageModel(): ResolvedLanguageModel {
   }
 
   const apiKey = process.env.GEMINI_API_KEY?.trim();
-  if (!apiKey) {
-    throw new Error("GEMINI_API_KEY is required when LLM_PROVIDER=gemini");
-  }
+  if (!apiKey) return null;
   const google = createGoogleGenerativeAI({ apiKey });
   return { provider: "gemini", modelId, model: google(modelId) };
+}
+
+export function getLanguageModel(): ResolvedLanguageModel {
+  const { provider, modelId } = getProviderConfig();
+  const resolved = buildModelForProvider(provider, modelId);
+  if (!resolved) {
+    const keyName =
+      provider === "meta"
+        ? "META_API_KEY"
+        : provider === "groq"
+          ? "GROQ_API_KEY"
+          : provider === "openrouter"
+            ? "OPENROUTER_API_KEY"
+            : "GEMINI_API_KEY";
+    throw new Error(`${keyName} is required when LLM_PROVIDER=${provider}`);
+  }
+  return resolved;
+}
+
+const FALLBACK_ORDER: LlmProviderName[] = ["meta", "gemini", "groq", "openrouter"];
+
+/**
+ * Returns the first configured secondary LLM provider whose API key is present
+ * and differs from the primary provider, or `null` if none is available.
+ */
+export function getFallbackLanguageModel(
+  primaryProvider?: LlmProviderName,
+): ResolvedLanguageModel | null {
+  const active = primaryProvider ?? getProviderConfig().provider;
+  for (const candidate of FALLBACK_ORDER) {
+    if (candidate === active) continue;
+    const resolved = buildModelForProvider(
+      candidate,
+      defaultModelForProvider(candidate),
+    );
+    if (resolved) return resolved;
+  }
+  return null;
 }
 
 export function estimateCostUsd(

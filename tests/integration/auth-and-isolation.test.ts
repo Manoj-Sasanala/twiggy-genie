@@ -6,18 +6,24 @@ import { POST as signupPost } from "@/app/api/auth/signup/route";
 import { POST as loginPost } from "@/app/api/auth/login/route";
 import { closeDbPool, db } from "@/db";
 import { users } from "@/db/schema";
-import { hashPassword, verifyPassword } from "@/lib/auth";
+import {
+  authenticateBearerToken,
+  hashPassword,
+  listUserTokens,
+  revokeTokenById,
+  verifyPassword,
+} from "@/lib/auth";
 import { previewOrder, addToCart } from "@/lib/commerce";
 
 const hasDb = Boolean(process.env.DATABASE_URL);
 
 describe("password hashing (pure)", () => {
-  it("hashes and verifies passwords using scrypt with per-user salt", () => {
-    const h1 = hashPassword("SecretPass123!");
-    const h2 = hashPassword("SecretPass123!");
+  it("hashes and verifies passwords using async scrypt with per-user salt", async () => {
+    const h1 = await hashPassword("SecretPass123!");
+    const h2 = await hashPassword("SecretPass123!");
     expect(h1).not.toBe(h2);
-    expect(verifyPassword("SecretPass123!", h1)).toBe(true);
-    expect(verifyPassword("WrongPass!", h1)).toBe(false);
+    expect(await verifyPassword("SecretPass123!", h1)).toBe(true);
+    expect(await verifyPassword("WrongPass!", h1)).toBe(false);
   });
 });
 
@@ -31,7 +37,7 @@ describe.skipIf(!hasDb)("auth, eval token, and profile isolation (DB)", () => {
     await closeDbPool();
   });
 
-  it("supports signup -> login -> GET /api/profile flow", async () => {
+  it("supports signup -> login -> GET /api/profile flow and token revocation", async () => {
     const email = `auth-test-${Date.now()}@twiggy.local`;
     const signupRes = await signupPost(
       new Request("http://localhost:3000/api/auth/signup", {
@@ -71,6 +77,13 @@ describe.skipIf(!hasDb)("auth, eval token, and profile isolation (DB)", () => {
     expect(profileRes.status).toBe(200);
     const profileData = await profileRes.json();
     expect(profileData.profile.id).toBe(signupData.user.id);
+
+    // List & revoke token (must immediately bust LRU cache)
+    const tokens = await listUserTokens(signupData.user.id);
+    expect(tokens.length).toBeGreaterThanOrEqual(1);
+    const revoked = await revokeTokenById(signupData.user.id, tokens[0].id);
+    expect(revoked).toBe(true);
+    expect(await authenticateBearerToken(loginData.token)).toBeNull();
   });
 
   it("creates isolated eval users via POST /api/eval/token with normalized allergens", async () => {

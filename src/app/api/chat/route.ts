@@ -14,11 +14,23 @@ import type {
   TurnToolCall,
 } from "@/lib/agent/turn-gate";
 import { handleApiError } from "@/lib/api-error";
-import { extractBearerToken, mintApiToken, requireAuth } from "@/lib/auth";
+import {
+  extractBearerToken,
+  mintScopedToken,
+  requireAuth,
+  revokeTokenByRawValue,
+} from "@/lib/auth";
 import { getPastOrders, viewCart } from "@/lib/commerce";
+import { assertSameOriginForCookieAuth } from "@/lib/csrf";
+import { createServerTimingHeader, logEvent } from "@/lib/logger";
+import { applyRateLimitHeaders, checkRateLimit } from "@/lib/rate-limit";
 import { TwiggyError } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
+
+const INTERNAL_CHAT_TOKEN_TTL_MS = 5 * 60_000;
+const CHAT_RATE_LIMIT = 25;
+const CHAT_RATE_WINDOW_MS = 60_000;
 
 const chatRequestSchema = z.object({
   threadId: z.string().trim().min(1).max(120).optional(),
@@ -47,9 +59,64 @@ function deriveThreadTitle(message: string): string {
 }
 
 export async function POST(req: Request) {
+  const reqStartedAt = Date.now();
+  const requestId =
+    req.headers.get("x-request-id")?.trim() || crypto.randomUUID();
+  let mintedInternalToken: string | null = null;
+  let tokenRevoked = false;
+
+  const revokeMintedTokenOnce = async () => {
+    if (!mintedInternalToken || tokenRevoked) return;
+    tokenRevoked = true;
+    const raw = mintedInternalToken;
+    mintedInternalToken = null;
+    try {
+      await revokeTokenByRawValue(raw);
+    } catch (revokeErr) {
+      logEvent("warn", "chat.internal_token_revoke_failed", {
+        requestId,
+        error: revokeErr instanceof Error ? revokeErr.message : String(revokeErr),
+      });
+    }
+  };
+
   try {
+    assertSameOriginForCookieAuth(req);
+
+    const authStartedAt = Date.now();
     const user = await requireAuth(req);
+    const authMs = Date.now() - authStartedAt;
+
+    const rateResult = await checkRateLimit(
+      `chat:${user.id}`,
+      CHAT_RATE_LIMIT,
+      CHAT_RATE_WINDOW_MS,
+    );
+    if (!rateResult.allowed) {
+      const headers = new Headers({
+        "Content-Type": "application/json",
+        "x-request-id": requestId,
+        "Server-Timing": createServerTimingHeader([{ name: "auth", durMs: authMs }]),
+      });
+      applyRateLimitHeaders(headers, rateResult);
+      logEvent("warn", "chat.rate_limited", {
+        requestId,
+        userId: user.id,
+        retryAfterSec: rateResult.retryAfterSec,
+      });
+      return new Response(
+        JSON.stringify({
+          error: {
+            code: "RATE_LIMITED",
+            message: "Too many chat requests. Please wait a moment and try again.",
+          },
+        }),
+        { status: 429, headers },
+      );
+    }
+
     const body = chatRequestSchema.parse(await req.json());
+    const ctxStartedAt = Date.now();
 
     // Owner-scoped thread lookup or creation.
     let threadId = body.threadId;
@@ -147,11 +214,22 @@ export async function POST(req: Request) {
       }
     }
 
-    // Reuse caller's Bearer token if provided, otherwise mint a short-lived MCP token.
+    // Reuse caller's Bearer token if provided; otherwise mint a 5-minute internal
+    // MCP token and ALWAYS revoke it when this turn completes/errors/aborts.
     const callerBearer = extractBearerToken(req);
-    const bearerToken =
-      callerBearer ??
-      (await mintApiToken(user.id, "genie-chat-turn", 1)).token;
+    let bearerToken: string;
+    if (callerBearer) {
+      bearerToken = callerBearer;
+    } else {
+      const minted = await mintScopedToken(
+        user.id,
+        "genie-chat-turn",
+        INTERNAL_CHAT_TOKEN_TTL_MS,
+        "internal",
+      );
+      mintedInternalToken = minted.token;
+      bearerToken = minted.token;
+    }
 
     // Gather live cart summary & G2 past-order preferences for prompt context.
     const [cartData, pastData] = await Promise.all([
@@ -191,9 +269,22 @@ export async function POST(req: Request) {
         }
       : null;
 
+    const ctxMs = Date.now() - ctxStartedAt;
     const mcpUrl = resolveMcpUrl(req);
     const finalThreadId = threadId;
     const encoder = new TextEncoder();
+
+    const responseHeaders = new Headers({
+      "Content-Type": "text/event-stream; charset=utf-8",
+      "Cache-Control": "no-cache, no-transform",
+      Connection: "keep-alive",
+      "x-request-id": requestId,
+      "Server-Timing": createServerTimingHeader([
+        { name: "auth", durMs: authMs },
+        { name: "ctx", durMs: ctxMs },
+      ]),
+    });
+    applyRateLimitHeaders(responseHeaders, rateResult);
 
     const stream = new ReadableStream({
       async start(controller) {
@@ -206,6 +297,11 @@ export async function POST(req: Request) {
             // Stream already closed by client
           }
         };
+
+        const onAbort = () => {
+          void revokeMintedTokenOnce();
+        };
+        req.signal.addEventListener("abort", onAbort, { once: true });
 
         send({ type: "thread", threadId: finalThreadId });
 
@@ -240,6 +336,20 @@ export async function POST(req: Request) {
             .set({ updatedAt: new Date() })
             .where(eq(chatThreads.id, finalThreadId));
 
+          logEvent("info", "chat.turn_completed", {
+            requestId,
+            userId: user.id,
+            threadId: finalThreadId,
+            provider: result.provider,
+            modelId: result.modelId,
+            fallbackUsed: result.fallbackUsed,
+            llmMs: result.llmMs,
+            turnMs: result.latencyMs,
+            totalMs: Date.now() - reqStartedAt,
+            toolCount: result.toolCalls.length,
+            costUsd: result.costUsd,
+          });
+
           send({
             type: "done",
             messageId: assistantMsgId,
@@ -256,8 +366,18 @@ export async function POST(req: Request) {
             err instanceof Error ? err.message : "Failed to run Genie turn.";
           const code =
             err instanceof TwiggyError ? err.code : "AGENT_TURN_ERROR";
+          logEvent("error", "chat.turn_failed", {
+            requestId,
+            userId: user.id,
+            threadId: finalThreadId,
+            code,
+            error: message,
+            totalMs: Date.now() - reqStartedAt,
+          });
           send({ type: "error", message, code });
         } finally {
+          req.signal.removeEventListener("abort", onAbort);
+          await revokeMintedTokenOnce();
           try {
             controller.close();
           } catch {
@@ -265,17 +385,19 @@ export async function POST(req: Request) {
           }
         }
       },
+      cancel() {
+        void revokeMintedTokenOnce();
+      },
     });
 
     return new Response(stream, {
       status: 200,
-      headers: {
-        "Content-Type": "text/event-stream; charset=utf-8",
-        "Cache-Control": "no-cache, no-transform",
-        Connection: "keep-alive",
-      },
+      headers: responseHeaders,
     });
   } catch (err) {
-    return handleApiError(err);
+    await revokeMintedTokenOnce();
+    const res = handleApiError(err);
+    res.headers.set("x-request-id", requestId);
+    return res;
   }
 }

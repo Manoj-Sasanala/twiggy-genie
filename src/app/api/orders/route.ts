@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { handleApiError } from "@/lib/api-error";
 import { requireAuth } from "@/lib/auth";
 import { getPastOrders, placeOrder } from "@/lib/commerce";
+import { assertSameOriginForCookieAuth } from "@/lib/csrf";
+import { extractIdempotencyKey, withIdempotency } from "@/lib/idempotency";
 import { placeOrderInputSchema } from "@/lib/types";
 
 export async function GET(req: Request) {
@@ -21,11 +23,27 @@ export async function GET(req: Request) {
 
 export async function POST(req: Request) {
   try {
+    assertSameOriginForCookieAuth(req);
     const user = await requireAuth(req);
     const body = await req.json();
     const input = placeOrderInputSchema.parse(body);
-    const order = await placeOrder(user, input);
-    return NextResponse.json(order, { status: 201 });
+    const idempotencyKey = extractIdempotencyKey(req);
+
+    const result = await withIdempotency(
+      user.id,
+      idempotencyKey,
+      "POST:/api/orders",
+      async () => {
+        const order = await placeOrder(user, input);
+        return { status: 201, body: order };
+      },
+    );
+
+    const res = NextResponse.json(result.body, { status: result.status });
+    if (result.replayed) {
+      res.headers.set("X-Idempotency-Replayed", "true");
+    }
+    return res;
   } catch (err) {
     return handleApiError(err);
   }

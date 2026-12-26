@@ -13,6 +13,7 @@ import {
   X,
   MapPin,
   ShieldCheck,
+  Activity,
 } from "lucide-react";
 
 interface NavUser {
@@ -45,6 +46,7 @@ const NAV_LINKS = [
   { href: "/", label: "Genie Chat", icon: MessageSquareText },
   { href: "/orders", label: "Orders", icon: ReceiptText },
   { href: "/profile", label: "Profile & MCP", icon: UserCircle2 },
+  { href: "/status", label: "Status", icon: Activity },
 ];
 
 export function Navbar() {
