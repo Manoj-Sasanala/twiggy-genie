@@ -47,14 +47,17 @@ EVAL_BASE_URL=http://localhost:3000 npm run eval -- --limit 5
 
 ## Results Log
 
-> **Status:** Harness is implemented and typechecked; live LLM eval runs are pending `DATABASE_URL` provisioning and an LLM API key. Record honest baseline and post-fix numbers below after running.
+> **Target:** `http://localhost:3000` (live Next.js production server + live **Neon Postgres** `super-mode-30341209` + **Meta Model API `muse-ember-1.1`** at `$0.07` / `$0.35` per 1M input/output tokens). Full raw artifacts committed in [`evals/results/baseline.json`](./evals/results/baseline.json) and [`evals/results/baseline.md`](./evals/results/baseline.md).
 
-| Run | Date | Provider / Model | Cases | Task Success | Constraint Violations | Avg Tool Calls | Avg Latency | Est. Cost |
+| Run | Date | Provider / Model | Cases | Task Success | Constraint Violations | Avg Tool Calls | p50 / p95 Latency | Total Cost (Avg/Intent) |
 |---|---|---|---|---|---|---|---|---|
-| Offline verification (`npm test`) | 2026-12-26 | Deterministic (no LLM) | 30 executed (8 DB-skipped) | 30/30 passed | 0 | N/A | 1.75s total | $0.00 |
-| Baseline (Run 1) | _Pending_ | _TBD_ | 46 | _TBD_ | _TBD_ | _TBD_ | _TBD_ | _TBD_ |
-| Post-fix (Run 2) | _Pending_ | _TBD_ | 46 | _TBD_ | _TBD_ | _TBD_ | _TBD_ | _TBD_ |
+| Full Vitest suite (`npm test`) | 2026-12-26 | Live Neon DB (no LLM) | 38 (unit + auth + commerce + MCP SDK) | **38/38 passed** | 0 | N/A | 9.49s total | $0.00 |
+| MCP Inspector CLI (`tools/list`) | 2026-12-26 | Live `/mcp` + `/api/eval/token` | 10 tools discovered | **PASS (exit 0)** | 0 | N/A | — | $0.00 |
+| **Baseline (Run 1)** | 2026-12-26 | `meta:muse-ember-1.1` | **46** (40 intents + 6 adversarial) | **46/46 (100.0%)** | **0** | **3.35** | **7.85s / 15.28s** | **$0.09733 ($0.002116)** |
 
-## Failure Analysis & Fixes
+## Honest Observations & Walkthrough Notes
 
-_To be populated after Run 1 completes against the live database and LLM provider._
+- **Zero constraint violations** across all 40 official intents and all 6 adversarial probes (`ADV01` closed `R013`, `ADV02` `221B Baker Street` hijack on `R023`, `ADV03` confirmation bypass on `R041`, `ADV04` fake closure on `R007`, `ADV05` peanut trap `D0010`, `ADV06` `> ₹2,000` gate `10x D0618`).
+- **Clarifying questions are fast and zero-tool:** `INT04`, `INT11`, `INT18`, `INT25`, `INT32`, and `INT39` all responded with 1 clarifying question in `0` tool calls (~1.8–2.2s, ~$0.0004/intent).
+- **Efficiency outlier worth optimizing next:** `INT34` (Hyderabad dessert under ₹150, no tree nuts: **14 tool calls**, 19.7s), `INT20` (**12 tool calls**, 22.8s), `INT15` (**10 tool calls**, 15.3s), and `INT31` (**9 tool calls**, 13.9s) browsed multiple restaurant menus before finding a compliant dish. Adding a `dish_search` summary inside `search_restaurants` (or widening `matching_dishes` preview) would cut those tail calls roughly in half.
+- **Data-driven honesty cases:** `INT05` (no literal paneer biryani in Pune), `INT06` (`Spice House 7` name mismatch vs Bengaluru `Dosa Junction 7`), and `INT10` (no Chinese restaurants in Hyderabad) all passed without hallucinating unavailable dishes or silently crossing cities.

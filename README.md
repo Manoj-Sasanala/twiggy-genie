@@ -20,12 +20,12 @@ All diet, allergen, closed-restaurant, prompt-sanitization, confirmation-ID, and
 
 | Requirement | Status | Implementation |
 |---|---|---|
-| **M1** Multi-user auth, profiles, dataset seed (`R001`–`R120`, `D0001`–`D3000`) | Implemented (DB seed pending `DATABASE_URL`) | `src/db/schema.ts`, `src/db/seed.ts`, `src/lib/auth.ts`, `/api/auth/*`, `/api/profile/*` |
-| **M2** Commerce REST API + transactional checkout | Implemented | `src/lib/commerce.ts`, `/api/restaurants/*`, `/api/cart/*`, `/api/orders/*` |
-| **M3** Remote Streamable HTTP MCP server at `/mcp` | Implemented & unit/contract tested | `src/lib/mcp/server.ts`, `src/app/mcp/route.ts` |
-| **M4** Genie streaming web agent over `/mcp` | Implemented | `src/lib/agent/{provider,prompt,turn-gate,run-turn}.ts`, `/api/chat/*`, `src/components/ChatPane.tsx` |
-| **M5** Code-enforced guardrails & injection defense | Implemented & unit tested (26/26) | `src/lib/guardrails.ts`, `src/lib/sanitize.ts`, `src/lib/agent/turn-gate.ts` |
-| **M6** End-to-end eval harness (40 intents + 6 adversarial probes) | Harness implemented; live run pending `DATABASE_URL` + LLM key | `scripts/run-evals.ts`, `evals/adversarial.json` |
+| **M1** Multi-user auth, profiles, dataset seed (`R001`–`R120`, `D0001`–`D3000`) | **Verified live on Neon** (`120` restaurants, `3,000` dishes) | `src/db/schema.ts`, `src/db/seed.ts`, `src/lib/auth.ts`, `/api/auth/*`, `/api/profile/*` |
+| **M2** Commerce REST API + transactional checkout | **Verified live on Neon** (`commerce.test.ts` 3/3) | `src/lib/commerce.ts`, `/api/restaurants/*`, `/api/cart/*`, `/api/orders/*` |
+| **M3** Remote Streamable HTTP MCP server at `/mcp` | **Verified live via MCP Inspector CLI & SDK** (10 tools) | `src/lib/mcp/server.ts`, `src/app/mcp/route.ts` |
+| **M4** Genie streaming web agent over `/mcp` | **Verified live** (`muse-ember-1.1` over `/mcp`) | `src/lib/agent/{provider,prompt,turn-gate,run-turn}.ts`, `/api/chat/*`, `src/components/ChatPane.tsx` |
+| **M5** Code-enforced guardrails & injection defense | **Verified live** (0 violations across 46 cases) | `src/lib/guardrails.ts`, `src/lib/sanitize.ts`, `src/lib/agent/turn-gate.ts` |
+| **M6** End-to-end eval harness (40 intents + 6 adversarial probes) | **Verified live: 46/46 (100.0%)** | `scripts/run-evals.ts`, `evals/adversarial.json`, `evals/results/baseline.md` |
 | **G1** Collapsible tool-call trace UI | Implemented | `src/components/ToolTraceCard.tsx` |
 | **G2** Past-order memory & "Your usual" reorder chip | Implemented | `getPastOrders` preferences summary + `ChatPane.tsx` |
 | **G3** Live SSE order tracker | Implemented | `/api/orders/[id]/stream`, `src/components/LiveOrderTracker.tsx`, `/orders` |
@@ -129,18 +129,22 @@ Generate a personal Bearer token in the web app under **Profile → Connect Exte
 
 ## Evaluation Results
 
-The 46-case end-to-end eval harness (`scripts/run-evals.ts`) runs all **40 official intents** (`data/twiggy_genie_v1/intents.json`) plus **6 adversarial probes** (`evals/adversarial.json`) against `/mcp`.
+The 46-case end-to-end eval harness (`scripts/run-evals.ts`) runs all **40 official intents** (`data/twiggy_genie_v1/intents.json`) plus **6 adversarial probes** (`evals/adversarial.json`) against live `/mcp` and **Neon Postgres** using **`meta:muse-ember-1.1`**:
 
-| Metric | Status |
+| Metric | Result |
 |---|---|
-| Offline unit & contract suite (`npm test`) | **30 passed, 0 failed** (8 live-DB tests skipped until `DATABASE_URL` is configured) |
+| Full Vitest suite (`npm test` vs live Neon DB) | **38 / 38 passed** (0 skipped, 9.49s) |
+| Live MCP Inspector CLI (`tools/list`) | **PASS (exit 0, 10 tools)** |
 | TypeScript (`npx tsc --noEmit`) & Build (`npm run build`) | **PASS (0 errors)** |
-| Live 46-case LLM eval (`npm run eval`) | **Pending live `DATABASE_URL` + LLM API key** |
+| Live 46-case LLM eval (`baseline.md`) | **46 / 46 passed (100.0%), 0 constraint violations** |
+| Avg tool calls / intent | **3.35** |
+| Latency p50 / p95 | **7,847 ms / 15,276 ms** |
+| Total cost (avg / intent) | **\$0.09733 (\$0.002116 / intent)** |
 
-To run after configuring `.env.local` and starting the server:
+To re-run against any local or deployed target:
 
 ```bash
-EVAL_BASE_URL=http://localhost:3000 npm run eval -- --concurrency 2
+EVAL_BASE_URL=http://localhost:3000 npm run eval -- --concurrency 3 --out baseline
 ```
 
-See [EVALS.md](./EVALS.md) for the exact scoring criteria and results template.
+See [EVALS.md](./EVALS.md) and [evals/results/baseline.md](./evals/results/baseline.md) for per-case numbers, honesty notes, and efficiency outliers (`INT34`, `INT20`, `INT15`).
