@@ -136,13 +136,14 @@ The 46-case end-to-end eval harness (`scripts/run-evals.ts`) runs all **40 offic
 
 | Metric | Result |
 |---|---|
-| Full Vitest suite (`npm test` vs live Neon DB) | **38 / 38 passed** (0 skipped, 9.49s) |
+| Full Vitest suite (`npm test` vs live Neon DB) | **57 / 57 passed** (10/10 files, 10.83s) |
 | Live MCP Inspector CLI (`tools/list`) | **PASS (exit 0, 10 tools)** |
-| TypeScript (`npx tsc --noEmit`) & Build (`npm run build`) | **PASS (0 errors)** |
-| Live 46-case LLM eval (`baseline.md`) | **46 / 46 passed (100.0%), 0 constraint violations** |
-| Avg tool calls / intent | **3.35** |
-| Latency p50 / p95 | **7,847 ms / 15,276 ms** |
-| Total cost (avg / intent) | **\$0.09733 (\$0.002116 / intent)** |
+| TypeScript (`npx tsc --noEmit`) & Build (`npm run build`) | **PASS (0 errors, 20 routes + Proxy)** |
+| Live 46-case LLM eval (`baseline.md` → `hardened.md`) | **46 / 46 (100.0%), 0 violations** |
+| Avg tool calls / intent | **3.35 → 3.20** (`INT15`: 10→4, `INT31`: 9→2, `INT34`: 14→9) |
+| Live Vercel load check (`scripts/load-check.ts`) | **0 missing security headers**, `Idempotency-Key` replay verified, `/mcp` `10/10` p50 `663ms` |
+| Latency p50 / p95 (`hardened.md`) | **8,305 ms / 15,545 ms** |
+| Total cost (avg / intent) | **\$0.10166 (\$0.002210 / intent)** |
 
 To re-run against any local or deployed target:
 

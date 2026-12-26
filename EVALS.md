@@ -51,9 +51,20 @@ EVAL_BASE_URL=http://localhost:3000 npm run eval -- --limit 5
 
 | Run | Date | Provider / Model | Cases | Task Success | Constraint Violations | Avg Tool Calls | p50 / p95 Latency | Total Cost (Avg/Intent) |
 |---|---|---|---|---|---|---|---|---|
-| Full Vitest suite (`npm test`) | 2026-12-26 | Live Neon DB (no LLM) | 38 (unit + auth + commerce + MCP SDK) | **38/38 passed** | 0 | N/A | 9.49s total | $0.00 |
+| Full Vitest suite (`npm test`) | 2026-12-26 | Live Neon DB (no LLM) | 38 (initial) → **57 (hardened)** | **57/57 passed** | 0 | N/A | 10.83s total | $0.00 |
 | MCP Inspector CLI (`tools/list`) | 2026-12-26 | Live `/mcp` + `/api/eval/token` | 10 tools discovered | **PASS (exit 0)** | 0 | N/A | — | $0.00 |
 | **Baseline (Run 1)** | 2026-12-26 | `meta:muse-ember-1.1` | **46** (40 intents + 6 adversarial) | **46/46 (100.0%)** | **0** | **3.35** | **7.85s / 15.28s** | **$0.09733 ($0.002116)** |
+| **Hardened (Run 2)** | 2026-12-26 | `meta:muse-ember-1.1` + catalog cache + `top_matching_dishes` | **46** (40 intents + 6 adversarial) | **46/46 (100.0%)** | **0** | **3.20** | **8.31s / 15.55s** | **$0.10166 ($0.002210)** |
+
+## Production Hardening Before → After (`baseline.md` vs `hardened.md`)
+
+- **Tool-call reduction on search-heavy cases:** Adding flat `top_matching_dishes` inside `search_restaurants` (served from 5-min TTL single-flight `catalog-cache.ts`) sharply cut multi-menu probing on **`INT15` (10 → 4 calls, 15.3s → 10.6s)**, **`INT31` (9 → 2 calls, 13.9s → 5.7s)**, **`INT34` (14 → 9 calls, 19.7s → 16.3s)**, and **`INT24` (5 → 2 calls, 12.2s → 6.5s)**. Overall avg tool calls dropped **3.35 → 3.20** (-4.5%), with slight LLM variance on `INT20` (12 → 17 calls) explaining the modest p50/cost noise (~$0.0001/intent).
+- **Live production load check (`scripts/load-check.ts` on `https://twiggy-genie-two-indol.vercel.app`):**
+  - `GET /api/health`: `20/20` `200 OK`
+  - Security headers (`HSTS`, `CSP`, `X-Frame-Options`, `nosniff`, `Referrer-Policy`, `Permissions-Policy`): **`missing=none`**
+  - `GET /api/restaurants`: `20/20` `200 OK`
+  - `POST /mcp tools/list`: `10/10` `200 OK` (**p50=663ms, p95=671ms**)
+  - `Idempotency-Key` replay: **`first=200 second=200 replayed=true`**
 
 ## Honest Observations & Walkthrough Notes
 
