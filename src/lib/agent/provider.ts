@@ -2,7 +2,7 @@ import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import type { LanguageModel } from "ai";
 
-export type LlmProviderName = "gemini" | "groq" | "openrouter";
+export type LlmProviderName = "meta" | "gemini" | "groq" | "openrouter";
 
 export interface ResolvedLanguageModel {
   provider: LlmProviderName;
@@ -17,6 +17,11 @@ interface ModelPricing {
 
 // Conservative approximate public API pricing (USD per 1M tokens) for eval reporting.
 const PRICING_TABLE: Record<string, ModelPricing> = {
+  "meta:muse-ember-1.1": { inputPerMillionUsd: 0.07, outputPerMillionUsd: 0.35 },
+  "meta:muse-ember-1.0": { inputPerMillionUsd: 0.1, outputPerMillionUsd: 0.5 },
+  "meta:muse-spark-1.3": { inputPerMillionUsd: 1.25, outputPerMillionUsd: 4.25 },
+  "meta:muse-spark-1.2": { inputPerMillionUsd: 1.25, outputPerMillionUsd: 4.25 },
+  "meta:muse-spark-1.1": { inputPerMillionUsd: 1.25, outputPerMillionUsd: 4.25 },
   "gemini:gemini-2.5-flash": { inputPerMillionUsd: 0.3, outputPerMillionUsd: 2.5 },
   "gemini:gemini-2.5-flash-lite": { inputPerMillionUsd: 0.1, outputPerMillionUsd: 0.4 },
   "gemini:gemini-2.0-flash": { inputPerMillionUsd: 0.1, outputPerMillionUsd: 0.4 },
@@ -35,7 +40,8 @@ const DEFAULT_PRICING: ModelPricing = {
 };
 
 function normalizeProvider(raw?: string): LlmProviderName {
-  const value = (raw ?? "gemini").trim().toLowerCase();
+  const value = (raw ?? "meta").trim().toLowerCase();
+  if (value === "meta") return "meta";
   if (value === "groq") return "groq";
   if (value === "openrouter") return "openrouter";
   return "gemini";
@@ -46,6 +52,12 @@ export function getProviderConfig(): {
   modelId: string;
 } {
   const provider = normalizeProvider(process.env.LLM_PROVIDER);
+  if (provider === "meta") {
+    return {
+      provider,
+      modelId: process.env.META_MODEL?.trim() || "muse-ember-1.1",
+    };
+  }
   if (provider === "groq") {
     return {
       provider,
@@ -66,6 +78,23 @@ export function getProviderConfig(): {
 
 export function getLanguageModel(): ResolvedLanguageModel {
   const { provider, modelId } = getProviderConfig();
+
+  if (provider === "meta") {
+    const apiKey = (
+      process.env.META_API_KEY ??
+      process.env.MODEL_API_KEY ??
+      ""
+    ).trim();
+    if (!apiKey) {
+      throw new Error("META_API_KEY is required when LLM_PROVIDER=meta");
+    }
+    const meta = createOpenAICompatible({
+      name: "meta",
+      baseURL: process.env.META_BASE_URL?.trim() || "https://api.meta.ai/v1",
+      apiKey,
+    });
+    return { provider, modelId, model: meta.chatModel(modelId) };
+  }
 
   if (provider === "groq") {
     const apiKey = process.env.GROQ_API_KEY?.trim();
