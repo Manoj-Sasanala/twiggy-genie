@@ -251,8 +251,17 @@ function summarizeToolResult(
 
   switch (toolName) {
     case "search_restaurants": {
-      const list = Array.isArray(rec.restaurants) ? rec.restaurants : [];
-      return `Found ${list.length} restaurant${list.length === 1 ? "" : "s"}`;
+      const list = Array.isArray(rec.results)
+        ? rec.results
+        : Array.isArray(rec.restaurants)
+          ? rec.restaurants
+          : [];
+      const topDishes = Array.isArray(rec.top_matching_dishes)
+        ? rec.top_matching_dishes.length
+        : 0;
+      return topDishes > 0
+        ? `Found ${list.length} restaurant${list.length === 1 ? "" : "s"} (${topDishes} top dishes)`
+        : `Found ${list.length} restaurant${list.length === 1 ? "" : "s"}`;
     }
     case "get_menu": {
       const dishes = Array.isArray(rec.dishes) ? rec.dishes : [];

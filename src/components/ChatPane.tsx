@@ -195,7 +195,15 @@ export function ChatPane({
   const lastExternalNonceRef = useRef<number | null>(null);
   const lastPreviewNonceRef = useRef<number | null>(null);
 
-  const greeting = useMemo(() => getIstGreeting(), []);
+  const [greeting, setGreeting] = useState<{
+    heading: string;
+    slotLabel: string;
+    emoji: string;
+  }>({ heading: "What sounds good today?", slotLabel: "IST", emoji: "✨" });
+
+  useEffect(() => {
+    setGreeting(getIstGreeting());
+  }, []);
 
   useEffect(() => {
     if (typeof window === "undefined") return;

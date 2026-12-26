@@ -35,7 +35,10 @@ interface HealthResponse {
 }
 
 interface MetricsResponse {
-  guardrailBlocks24h?: Record<string, number> | Array<{ code: string; count: number }>;
+  guardrailBlocks24h?:
+    | { total?: number; byCode?: Record<string, number> }
+    | Record<string, number>
+    | Array<{ code: string; count: number }>;
   guardrails?: { total24h?: number; byCode?: Record<string, number> };
   catalogCache?: HealthResponse["catalogCache"];
   activeEvalUsers?: number;
@@ -68,12 +71,16 @@ function normalizeBlocks(
   if (Array.isArray(metrics.guardrailBlocks24h)) {
     return [...metrics.guardrailBlocks24h].sort((a, b) => b.count - a.count);
   }
+  const raw = metrics.guardrailBlocks24h;
   const map =
-    metrics.guardrailBlocks24h ??
-    metrics.guardrails?.byCode ??
-    null;
+    raw && typeof raw === "object" && "byCode" in raw && raw.byCode && typeof raw.byCode === "object"
+      ? (raw.byCode as Record<string, number>)
+      : raw && typeof raw === "object"
+        ? (raw as Record<string, number>)
+        : metrics.guardrails?.byCode ?? null;
   if (!map || typeof map !== "object") return [];
   return Object.entries(map)
+    .filter(([, count]) => typeof count === "number" || !Number.isNaN(Number(count)))
     .map(([code, count]) => ({ code, count: Number(count) || 0 }))
     .sort((a, b) => b.count - a.count);
 }
