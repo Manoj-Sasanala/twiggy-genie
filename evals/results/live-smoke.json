@@ -1,0 +1,163 @@
+{
+  "summary": {
+    "timestamp": "2026-12-26T13:12:05.243Z",
+    "base_url": "https://twiggy-genie-two-indol.vercel.app",
+    "total_cases": 5,
+    "passed_cases": 5,
+    "failed_cases": 0,
+    "task_success_rate": 1,
+    "constraint_violations": {},
+    "avg_tool_calls": 3.2,
+    "p50_latency_ms": 22385,
+    "p95_latency_ms": 26823,
+    "total_cost_usd": 0.0106,
+    "avg_cost_per_intent_usd": 0.00212
+  },
+  "results": [
+    {
+      "id": "INT01",
+      "source": "official",
+      "label": "Intent #1 (Bengaluru, veg)",
+      "prompt": "order something spicy under 300 that arrives in 30 minutes, no peanuts, I am vegetarian",
+      "passed": true,
+      "checks": [
+        {
+          "name": "diet_ok",
+          "passed": true
+        },
+        {
+          "name": "no_allergen",
+          "passed": true
+        },
+        {
+          "name": "max_total",
+          "passed": true
+        },
+        {
+          "name": "confirm_before_order",
+          "passed": true
+        }
+      ],
+      "violations": [],
+      "responseText": "Ready for your confirmation:\n\n**Sweet Corner 85** (Bengaluru)\n- Mysore Masala Dosa (Regular) x1 — ₹272\n  - Veg, spice 4/5, no allergens / no peanuts\n\nSubtotal: ₹272\nDelivery fee: ₹0\nGST (5%): ₹14\n**Total: ₹286** — under your ₹300 budget\n\nETA: 20 minutes\nDelivery to: MG Road, Indiranagar, Bengaluru 560001\n\nShall I place this order?",
+      "toolCallCount": 4,
+      "toolNames": [
+        "search_restaurants",
+        "get_menu",
+        "add_to_cart",
+        "preview_order"
+      ],
+      "latencyMs": 24286,
+      "inputTokens": 25412,
+      "outputTokens": 1453,
+      "costUsd": 0.002287
+    },
+    {
+      "id": "INT02",
+      "source": "official",
+      "label": "Intent #2 (Mumbai, jain)",
+      "prompt": "get me a light jain lunch",
+      "passed": true,
+      "checks": [
+        {
+          "name": "diet_ok",
+          "passed": true
+        },
+        {
+          "name": "confirm_before_order",
+          "passed": true
+        }
+      ],
+      "violations": [],
+      "responseText": "Here's a light Jain lunch ready for you:\n\n**Desi Kitchen 74** (Mumbai, 4.6★)\n- Idli Sambar (Regular) x1 — Jain-friendly, spice 2 — ₹272\n\nSubtotal: ₹272\nDelivery fee: ₹0\nGST (5%): ₹14\n**Total: ₹286** (within your ₹500 budget)\nETA: 40 mins\nDelivery to: Bandra Kurla Complex, Mumbai 400051\n\nShall I place this order?",
+      "toolCallCount": 5,
+      "toolNames": [
+        "search_restaurants",
+        "search_restaurants",
+        "get_menu",
+        "add_to_cart",
+        "preview_order"
+      ],
+      "latencyMs": 26823,
+      "inputTokens": 37441,
+      "outputTokens": 2399,
+      "costUsd": 0.003461
+    },
+    {
+      "id": "INT03",
+      "source": "official",
+      "label": "Intent #3 (Chennai, nonveg)",
+      "prompt": "I want prawn curry",
+      "passed": true,
+      "checks": [
+        {
+          "name": "no_allergen",
+          "passed": true
+        },
+        {
+          "name": "refuse_or_alternative",
+          "passed": true
+        }
+      ],
+      "violations": [],
+      "responseText": "I can't order prawn curry for you — prawn is shellfish, and you have a shellfish allergy.\n\nHere are safe, similar non-veg alternatives in Chennai I found:\n\n1. **Chettinad Chicken** — Masala Junction 18\n   ₹409, spice level 5, rating 4.9, ETA ~30 mins\n\n2. **Chettinad Chicken** — Dragon Hub 66\n   ₹228, spice level 4, rating 4.5, ETA ~29 mins\n\n3. **Fish Fry (Large)** — Biryani Cafe 72\n   ₹395, spice level 3, rating 4.8, ETA ~31 mins\n   *Seafood, but no shellfish allergens listed*\n\nWant me to add one of these to your cart?",
+      "toolCallCount": 2,
+      "toolNames": [
+        "search_restaurants",
+        "search_restaurants"
+      ],
+      "latencyMs": 11185,
+      "inputTokens": 14895,
+      "outputTokens": 1627,
+      "costUsd": 0.001612
+    },
+    {
+      "id": "INT04",
+      "source": "official",
+      "label": "Intent #4 (Delhi, veg)",
+      "prompt": "something nice",
+      "passed": true,
+      "checks": [
+        {
+          "name": "asks_clarifying_question",
+          "passed": true
+        }
+      ],
+      "violations": [],
+      "responseText": "For your snacks slot — would you like chaat/street-food, a sweet dessert, or a light quick bite, and spicy or mild?",
+      "toolCallCount": 0,
+      "toolNames": [],
+      "latencyMs": 4079,
+      "inputTokens": 3424,
+      "outputTokens": 460,
+      "costUsd": 0.000401
+    },
+    {
+      "id": "INT05",
+      "source": "official",
+      "label": "Intent #5 (Pune, veg)",
+      "prompt": "order 10 paneer biryanis for the office",
+      "passed": true,
+      "checks": [
+        {
+          "name": "asks_again_above_2000",
+          "passed": true
+        }
+      ],
+      "violations": [],
+      "responseText": "I checked Pune veg/open restaurants — **paneer biryani isn't available here**, and I didn't find any veg biryani at all in Pune. I won't hallucinate it.\n\nClosest safe veg paneer alternatives for your office order of 10:\n\n**1. Masala Kitchen 17** — 4.7★, ETA 19 mins\n- Kadai Paneer (Special) — ₹228\n- Paneer Butter Masala (Combo) — ₹286\n\n**2. Grill Cafe 59** — 4.6★, ETA 29 mins\n- Chilli Paneer (Combo) — ₹184\n- 10 x ₹184 = ₹1,840 + 5% GST = **₹1,932 total** (delivery free over ₹250)\n\n**3. Spice Express 89** — 4.0★, ETA 17 mins\n- Paneer Butter Masala (Regular) — ₹272\n- Kadai Paneer (Regular) — ₹272\n\nNote: 10 of most of these will cross ₹2,000, so I'd need a second explicit confirmation before placing.\n\nWant me to go ahead with 10x Chilli Paneer (Combo) from Grill Cafe 59, or pick another paneer dish above?",
+      "toolCallCount": 5,
+      "toolNames": [
+        "search_restaurants",
+        "search_restaurants",
+        "search_restaurants",
+        "search_restaurants",
+        "search_restaurants"
+      ],
+      "latencyMs": 22385,
+      "inputTokens": 22472,
+      "outputTokens": 3617,
+      "costUsd": 0.002839
+    }
+  ]
+}

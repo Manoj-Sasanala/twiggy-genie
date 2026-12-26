@@ -2,6 +2,9 @@
 
 Multi-user food commerce backend seeded from the official Twiggy Genie v1 dataset (`120` restaurants `R001`–`R120`, `3,000` dishes `D0001`–`D3000`), an authenticated stateless **Streamable HTTP MCP server** at `/mcp`, and **Genie** — a streaming web agent that connects to the exact same `/mcp` endpoint with code-enforced safety guardrails.
 
+- **Live Web App (Genie):** https://twiggy-genie-two-indol.vercel.app
+- **Live MCP Endpoint:** `https://twiggy-genie-two-indol.vercel.app/mcp`
+- **Public GitHub Repo:** https://github.com/Manoj-Sasanala/twiggy-genie
 - **Architecture & Security Design:** [ARCHITECTURE.md](./ARCHITECTURE.md)
 - **Evaluation Methodology & Reports:** [EVALS.md](./EVALS.md)
 - **Task Checklist:** [tasks/todo.md](./tasks/todo.md)
@@ -59,7 +62,7 @@ npm run build
 Creates a fresh isolated user with city centroid coordinates and normalized allergens, returning a Bearer token usable directly against `/mcp`:
 
 ```bash
-curl -sS -X POST http://localhost:3000/api/eval/token \
+curl -sS -X POST https://twiggy-genie-two-indol.vercel.app/api/eval/token \
   -H "Content-Type: application/json" \
   -d '{
     "diet": "jain",
@@ -103,7 +106,7 @@ Response (`200 OK`):
 ### MCP Inspector CLI Check
 
 ```bash
-npx @modelcontextprotocol/inspector --cli http://localhost:3000/mcp \
+npx @modelcontextprotocol/inspector --cli https://twiggy-genie-two-indol.vercel.app/mcp \
   --transport http \
   --header "Authorization: Bearer <your-token>" \
   --method tools/list
@@ -118,7 +121,7 @@ Generate a personal Bearer token in the web app under **Profile → Connect Exte
   "mcpServers": {
     "twiggy-genie": {
       "type": "http",
-      "url": "https://<your-deployed-domain>/mcp",
+      "url": "https://twiggy-genie-two-indol.vercel.app/mcp",
       "headers": {
         "Authorization": "Bearer <your-token>"
       }
