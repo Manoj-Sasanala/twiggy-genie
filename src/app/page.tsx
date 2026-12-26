@@ -167,8 +167,10 @@ export default function GenieWorkspacePage() {
             onRefresh={fetchCart}
             onPreviewOrder={handlePreviewOrder}
             previewing={previewing}
-            onQuickPrompt={(text) =>
-              setExternalPrompt({ text, nonce: Date.now() })
+            onQuickPrompt={
+              profile
+                ? (text) => setExternalPrompt({ text, nonce: Date.now() })
+                : undefined
             }
           />
         </aside>
@@ -178,7 +180,7 @@ export default function GenieWorkspacePage() {
       <button
         type="button"
         onClick={() => setMobileCartOpen(true)}
-        className="fixed bottom-5 right-5 z-30 flex lg:hidden items-center gap-2 rounded-full bg-[#E8531E] px-4 py-3 text-sm font-bold text-white shadow-lg shadow-[#E8531E]/30 active:scale-95 transition-transform"
+        className="fixed bottom-24 right-5 z-30 flex lg:hidden items-center gap-2 rounded-full bg-[#E8531E] px-4 py-3 text-sm font-bold text-white shadow-lg shadow-[#E8531E]/30 active:scale-95 transition-transform"
       >
         <ShoppingBag className="h-4.5 w-4.5" />
         <span>Cart</span>
@@ -225,10 +227,14 @@ export default function GenieWorkspacePage() {
                 onRefresh={fetchCart}
                 onPreviewOrder={handlePreviewOrder}
                 previewing={previewing}
-                onQuickPrompt={(text) => {
-                  setExternalPrompt({ text, nonce: Date.now() });
-                  setMobileCartOpen(false);
-                }}
+                onQuickPrompt={
+                  profile
+                    ? (text) => {
+                        setExternalPrompt({ text, nonce: Date.now() });
+                        setMobileCartOpen(false);
+                      }
+                    : undefined
+                }
               />
             </div>
           </div>
