@@ -288,21 +288,50 @@ export function ChatPane({
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages]);
 
-  const speakText = useCallback(
+  const pickVoice = useCallback((): SpeechSynthesisVoice | null => {
+    if (typeof window === "undefined" || !("speechSynthesis" in window)) {
+      return null;
+    }
+    const voices = window.speechSynthesis.getVoices();
+    return (
+      voices.find((v) => v.lang.toLowerCase() === "en-in") ??
+      voices.find((v) => v.lang.toLowerCase().startsWith("en-")) ??
+      voices[0] ??
+      null
+    );
+  }, []);
+
+  const speakRaw = useCallback(
     (text: string) => {
-      if (!autoSpeak || !ttsSupported || typeof window === "undefined") return;
+      if (!ttsSupported || typeof window === "undefined") return;
       try {
         window.speechSynthesis.cancel();
-        const clean = text.replace(/[*_`#>\-]/g, " ").slice(0, 320);
+        window.speechSynthesis.resume();
+        const clean = text.replace(/[*_`#>\-]/g, " ").replace(/\s+/g, " ").trim().slice(0, 320);
+        if (!clean) return;
         const utter = new SpeechSynthesisUtterance(clean);
-        utter.lang = "en-IN";
+        const voice = pickVoice();
+        if (voice) {
+          utter.voice = voice;
+          utter.lang = voice.lang;
+        } else {
+          utter.lang = "en-IN";
+        }
         utter.rate = 1.04;
         window.speechSynthesis.speak(utter);
       } catch {
         // graceful no-op
       }
     },
-    [autoSpeak, ttsSupported]
+    [ttsSupported, pickVoice]
+  );
+
+  const speakText = useCallback(
+    (text: string) => {
+      if (!autoSpeak) return;
+      speakRaw(text);
+    },
+    [autoSpeak, speakRaw]
   );
 
   const sendMessage = useCallback(
@@ -715,7 +744,17 @@ export function ChatPane({
           {ttsSupported && (
             <button
               type="button"
-              onClick={() => setAutoSpeak((v) => !v)}
+              onClick={() => {
+                setAutoSpeak((prev) => {
+                  const next = !prev;
+                  if (next) {
+                    speakRaw("Voice enabled");
+                  } else if (typeof window !== "undefined" && "speechSynthesis" in window) {
+                    window.speechSynthesis.cancel();
+                  }
+                  return next;
+                });
+              }}
               title={
                 autoSpeak
                   ? "Auto-speak Genie replies: ON"
@@ -848,6 +887,17 @@ export function ChatPane({
                       <span className="font-mono text-[10px] font-normal tabular-nums text-[#9A9086]">
                         · {(msg.latencyMs / 1000).toFixed(1)}s
                       </span>
+                    )}
+                    {ttsSupported && msg.content && !msg.streaming && (
+                      <button
+                        type="button"
+                        onClick={() => speakRaw(msg.content)}
+                        title="Listen to this reply"
+                        className="ml-1 inline-flex h-5 w-5 items-center justify-center rounded-md text-[#9A9086] hover:bg-[#FFF1EB] hover:text-[#E8531E] cursor-pointer"
+                        aria-label="Read reply aloud"
+                      >
+                        <Volume2 className="h-3 w-3" />
+                      </button>
                     )}
                   </div>
 
