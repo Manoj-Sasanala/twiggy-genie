@@ -144,7 +144,15 @@ function parseCliArgs(argv: string[]): {
     }
   }
 
-  return { limit, concurrency, outPrefix };
+  const sanitizedOut = path
+    .basename(outPrefix.trim())
+    .replace(/\.(json|md)$/i, "")
+    .replace(/[^a-zA-Z0-9._-]/g, "_");
+  return {
+    limit,
+    concurrency,
+    outPrefix: sanitizedOut || "latest",
+  };
 }
 
 function percentile(values: number[], p: number): number {

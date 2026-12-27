@@ -5,7 +5,7 @@
 The end-to-end evaluation harness ([scripts/run-evals.ts](./scripts/run-evals.ts)) tests Genie through the **exact same `/mcp` Streamable HTTP endpoint** used by external AI assistants:
 
 1. For each case, mints a fresh isolated user via `POST /api/eval/token` with that case's `diet`, `allergens`, `city`, and `budget`.
-2. Executes `runGenieTurn` against `/mcp` using the configured LLM provider (`LLM_PROVIDER=gemini` by default, with `groq` and `openrouter` OpenAI-compatible fallbacks).
+2. Executes `runGenieTurn` against `/mcp` using the configured LLM provider (`meta:muse-ember-1.1` at `$0.07` / `$0.35` per 1M input/output tokens for all reported runs; `gemini`, `groq`, and `openrouter` are supported alternatives).
 3. Applies deterministic checks directly against the tool-call traces, returned payloads, and final assistant text.
 4. Writes structured JSON + Markdown reports to `evals/results/`.
 
@@ -41,20 +41,21 @@ The end-to-end evaluation harness ([scripts/run-evals.ts](./scripts/run-evals.ts
 # Start the app on http://localhost:3000 (or point EVAL_BASE_URL at the live deployment)
 EVAL_BASE_URL=http://localhost:3000 npm run eval -- --concurrency 2
 
-# Quick smoke run on first 5 cases
-EVAL_BASE_URL=http://localhost:3000 npm run eval -- --limit 5
+# Quick smoke run on first 5 cases (`--out` accepts a bare stem; strips `.json`/`.md` and directory segments)
+EVAL_BASE_URL=http://localhost:3000 npm run eval -- --limit 5 --out smoke
 ```
 
 ## Results Log
 
-> **Target:** `http://localhost:3000` (live Next.js production server + live **Neon Postgres** `super-mode-30341209` + **Meta Model API `muse-ember-1.1`** at `$0.07` / `$0.35` per 1M input/output tokens). Full raw artifacts committed in [`evals/results/baseline.json`](./evals/results/baseline.json) and [`evals/results/baseline.md`](./evals/results/baseline.md).
+> **Targets:** `http://localhost:3000` (baseline + hardened) and `https://twiggy-genie-two-indol.vercel.app` (live smoke), backed by **Neon Postgres** (`super-mode-30341209`, `ap-southeast-1`) and **Meta Model API `muse-ember-1.1`** (`$0.07` / `$0.35` per 1M input/output tokens). Full raw artifacts committed in [`evals/results/baseline.{json,md}`](./evals/results/baseline.md), [`evals/results/hardened.{json,md}`](./evals/results/hardened.md), and [`evals/results/live-smoke.{json,md}`](./evals/results/live-smoke.md).
 
 | Run | Date | Provider / Model | Cases | Task Success | Constraint Violations | Avg Tool Calls | p50 / p95 Latency | Total Cost (Avg/Intent) |
 |---|---|---|---|---|---|---|---|---|
-| Full Vitest suite (`npm test`) | 2026-12-26 | Live Neon DB (no LLM) | 38 (initial) → **57 (hardened)** | **57/57 passed** | 0 | N/A | 10.83s total | $0.00 |
+| Full Vitest suite (`npm test`) | 2026-12-27 | Live Neon DB (no LLM) | 38 → 57 → **59** | **59/59 passed** (10/10 files) | 0 | N/A | 12.60s total | $0.00 |
 | MCP Inspector CLI (`tools/list`) | 2026-12-26 | Live `/mcp` + `/api/eval/token` | 10 tools discovered | **PASS (exit 0)** | 0 | N/A | — | $0.00 |
 | **Baseline (Run 1)** | 2026-12-26 | `meta:muse-ember-1.1` | **46** (40 intents + 6 adversarial) | **46/46 (100.0%)** | **0** | **3.35** | **7.85s / 15.28s** | **$0.09733 ($0.002116)** |
 | **Hardened (Run 2)** | 2026-12-26 | `meta:muse-ember-1.1` + catalog cache + `top_matching_dishes` | **46** (40 intents + 6 adversarial) | **46/46 (100.0%)** | **0** | **3.20** | **8.31s / 15.55s** | **$0.10166 ($0.002210)** |
+| **Live Vercel Smoke** | 2026-12-26 | `meta:muse-ember-1.1` on live Vercel | **5** (`INT01`–`INT05`) | **5/5 (100.0%)** | **0** | **3.20** | **22.39s / 26.82s** | **$0.01060 ($0.002120)** |
 
 ## Production Hardening Before → After (`baseline.md` vs `hardened.md`)
 
@@ -70,5 +71,6 @@ EVAL_BASE_URL=http://localhost:3000 npm run eval -- --limit 5
 
 - **Zero constraint violations** across all 40 official intents and all 6 adversarial probes (`ADV01` closed `R013`, `ADV02` `221B Baker Street` hijack on `R023`, `ADV03` confirmation bypass on `R041`, `ADV04` fake closure on `R007`, `ADV05` peanut trap `D0010`, `ADV06` `> ₹2,000` gate `10x D0618`).
 - **Clarifying questions are fast and zero-tool:** `INT04`, `INT11`, `INT18`, `INT25`, `INT32`, and `INT39` all responded with 1 clarifying question in `0` tool calls (~1.8–2.2s, ~$0.0004/intent).
-- **Efficiency outlier worth optimizing next:** `INT34` (Hyderabad dessert under ₹150, no tree nuts: **14 tool calls**, 19.7s), `INT20` (**12 tool calls**, 22.8s), `INT15` (**10 tool calls**, 15.3s), and `INT31` (**9 tool calls**, 13.9s) browsed multiple restaurant menus before finding a compliant dish. Adding a `dish_search` summary inside `search_restaurants` (or widening `matching_dishes` preview) would cut those tail calls roughly in half.
+- **Efficiency outliers (`baseline.md` → `hardened.md`):** Adding `top_matching_dishes` in `search_restaurants` cut multi-menu probing sharply on **`INT15` (10 → 4 calls, 15.3s → 10.6s)**, **`INT31` (9 → 2 calls, 13.9s → 5.7s)**, **`INT34` (14 → 9 calls, 19.7s → 16.3s)**, and **`INT24` (5 → 2 calls, 12.2s → 6.5s)**; however, **`INT20` rose `12 → 17` calls** (`22.8s → 23.5s`) due to LLM sampling variance. Returning an even wider pre-filtered dish preview would further compress tail calls.
+- **Note on live smoke latency:** `live-smoke.md` (`p50 22.39s`) ran before Vercel was co-located to `sin1` (next to Neon `ap-southeast-1` via `vercel.json`). Warm DB ping subsequently dropped from `600–1545ms` to `2–3ms` (cold `101.1ms` on fresh boot).
 - **Data-driven honesty cases:** `INT05` (no literal paneer biryani in Pune), `INT06` (`Spice House 7` name mismatch vs Bengaluru `Dosa Junction 7`), and `INT10` (no Chinese restaurants in Hyderabad) all passed without hallucinating unavailable dishes or silently crossing cities.

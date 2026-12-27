@@ -282,6 +282,7 @@ Every production hardening layer is implemented cleanly in-repo and verified on 
 | **LLM Timeout, Retry & Fallback** | `src/lib/agent/run-turn.ts`, `src/lib/agent/provider.ts` | `AbortSignal.timeout(25_000)` on every LLM turn, 1 jittered retry (400–900ms) on transient `408/429/5xx`/timeout errors **only** when zero text deltas and zero mutating tools (`add_to_cart`, `update_cart_item`, `place_order`) have run, and automatic fallback to `getFallbackLanguageModel()`. |
 | **Structured Redacted Logging & Ops** | `src/lib/logger.ts`, `/api/health`, `/api/metrics`, `/status` | Single-line JSON logs automatically redacting `authorization\|cookie\|password\|token\|apikey\|api_key\|secret\|email`, `Server-Timing` headers on API/MCP responses, live `/api/health` (`200`/`503`), non-PII `/api/metrics`, and editorial `/status` dashboard. |
 | **Eval Hygiene** | `scripts/cleanup-eval-data.ts` | `--dry-run` default / `--execute` cleanup script purging expired/revoked tokens, confirmations, idempotency keys, and `is_eval_user=true` accounts older than 24h. |
+| **Region Co-location & CI** | `vercel.json`, `.github/workflows/ci.yml` | Pins Vercel serverless functions to `sin1` (Singapore) alongside Neon `ap-southeast-1`, dropping warm DB ping from `600–1545ms` to `2–3ms`; GitHub Actions runs `tsc --noEmit`, `tests/unit` (`44/44`), and `next build` on every push/PR to `main`. |
 
 ### What We Deliberately Did NOT Add
 

@@ -1,12 +1,9 @@
-import { eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
-import { db } from "@/db";
-import { apiTokens } from "@/db/schema";
 import { handleApiError } from "@/lib/api-error";
 import {
   clearSessionCookie,
   extractBearerToken,
-  hashToken,
+  revokeTokenByRawValue,
   SESSION_COOKIE_NAME,
 } from "@/lib/auth";
 
@@ -26,10 +23,7 @@ export async function POST(req: Request) {
     }
 
     if (rawToken) {
-      await db
-        .update(apiTokens)
-        .set({ revokedAt: new Date() })
-        .where(eq(apiTokens.tokenHash, hashToken(rawToken)));
+      await revokeTokenByRawValue(rawToken);
     }
 
     const res = NextResponse.json({ ok: true });
