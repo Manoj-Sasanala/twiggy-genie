@@ -5,8 +5,10 @@ Multi-user food commerce backend seeded from the official Twiggy Genie v1 datase
 - **Live Web App (Genie):** https://twiggy-genie-two-indol.vercel.app
 - **Live MCP Endpoint:** `https://twiggy-genie-two-indol.vercel.app/mcp`
 - **Public GitHub Repo:** https://github.com/Manoj-Sasanala/twiggy-genie
-- **Architecture & Security Design:** [ARCHITECTURE.md](./ARCHITECTURE.md)
+- **Environment Template:** [`.env.example`](./.env.example)
+- **Architecture & Data Model:** [ARCHITECTURE.md](./ARCHITECTURE.md)
 - **Evaluation Methodology & Reports:** [EVALS.md](./EVALS.md)
+- **20-Minute Walkthrough Guide:** [WALKTHROUGH.md](./WALKTHROUGH.md)
 - **Task Checklist:** [tasks/todo.md](./tasks/todo.md)
 
 ## Architecture Summary
@@ -56,6 +58,13 @@ npm run build
 ```
 
 > **Note:** Live-DB integration tests in `tests/integration/*.test.ts` are guarded with `describe.skipIf(!process.env.DATABASE_URL)`. Once `DATABASE_URL` is set and seeded, `npm test` executes the full DB, concurrency, and MCP SDK client test suites.
+
+## Test Logins & Reviewer Access
+
+No hardcoded shared password is checked into the public repo. Reviewers have two instant ways to test with isolated profiles:
+
+1. **Web App (10 seconds):** Open https://twiggy-genie-two-indol.vercel.app/auth → **Create Account** with any email (e.g., `reviewer-veg@twiggy-demo.local`, password min 8 chars), choose city, diet (`jain`, `veg`, `eggetarian`, or `nonveg`), allergens, and default budget. Every account is completely isolated (own cart, orders, chats, and revocable MCP tokens under **Profile & MCP**).
+2. **Automated / MCP Bearer Token (no UI required):** Call `POST /api/eval/token` (see below) with any diet/allergen/city/budget profile to mint a fresh isolated user and `twg_...` Bearer token ready for `/mcp`, MCP Inspector, Claude Desktop, or Cursor.
 
 ## Eval Token Contract (`POST /api/eval/token`)
 
@@ -151,4 +160,13 @@ To re-run against any local or deployed target:
 EVAL_BASE_URL=http://localhost:3000 npm run eval -- --concurrency 3 --out baseline
 ```
 
-See [EVALS.md](./EVALS.md) and [evals/results/baseline.md](./evals/results/baseline.md) for per-case numbers, honesty notes, and efficiency outliers (`INT34`, `INT20`, `INT15`).
+See [EVALS.md](./EVALS.md), [evals/results/baseline.md](./evals/results/baseline.md), and [evals/results/hardened.md](./evals/results/hardened.md) for per-case numbers, honesty notes, and efficiency outliers (`INT34`, `INT20`, `INT15`).
+
+## AI Usage Log
+
+| Stage | AI Tool / Model | How It Was Used | Human Verification |
+|---|---|---|---|
+| Planning & dataset audit | Antigravity (Gemini) | Inspected `twiggy_genie_v1.zip`, designed schema, guardrails, ETA math, and phased implementation plans (`docs/superpowers/plans/`). | Reviewed plans, confirmed dataset quirks (`spice_level: 0`, 8 injected restaurants, closed IDs). |
+| Scaffolding & parallel build | Antigravity multi-agent swarm (Gemini) | Implemented Next.js App Router API, Drizzle schema/seed, pure domain modules, `/mcp` Streamable HTTP server, Genie agent, UI, and unit/integration tests. | Verified via `npx tsc --noEmit`, `npm test` (`57/57` live Neon), `npm run build`, and independent code review pass. |
+| Production hardening & QA | Antigravity + browser subagent | Fixed chat 24h token leak, switched `scryptSync` → async `scrypt`, added `catalog-cache.ts`, Postgres rate limiter, `Idempotency-Key`, adaptive SSE, OWASP headers, `/api/health`, `/status`, and ran signed-in E2E browser checks. | Verified live on Vercel (`load-check.ts`, `missing=none` security headers, 3 UI bugs caught & fixed in `9039cc5`). |
+| Live LLM runtime (app & evals) | Meta Model API (`muse-ember-1.1`) | Powers Genie's live chat turns and 46-case eval runs over `/mcp` (`$0.07` / `$0.35` per 1M input/output tokens). | Scored deterministically in `scripts/run-evals.ts` (`46/46`, `0` violations); full JSON/MD reports committed. |

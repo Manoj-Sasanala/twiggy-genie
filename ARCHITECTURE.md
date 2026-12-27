@@ -89,6 +89,50 @@ flowchart TD
 
 ---
 
+## Data Model (Postgres / Drizzle ORM)
+
+Defined in [`src/db/schema.ts`](./src/db/schema.ts) (`15` tables; exact dataset IDs `R001`–`R120` and `D0001`–`D3000` preserved verbatim):
+
+```mermaid
+erDiagram
+    users ||--o{ api_tokens : owns
+    users ||--o| carts : has
+    users ||--o{ order_confirmations : creates
+    users ||--o{ orders : places
+    users ||--o{ guardrail_events : triggers
+    users ||--o{ chat_threads : owns
+    users ||--o{ idempotency_keys : scopes
+    restaurants ||--o{ dishes : serves
+    restaurants ||--o{ carts : "current kitchen"
+    restaurants ||--o{ orders : fulfills
+    carts ||--o{ cart_items : contains
+    dishes ||--o{ cart_items : referenced_by
+    orders ||--o{ order_items : includes
+    orders ||--o{ order_events : logs
+    dishes ||--o{ order_items : snapshots
+    chat_threads ||--o{ chat_messages : contains
+```
+
+| Table | Primary Key | Key Columns, Constraints & Indexes |
+|-------|-------------|------------------------------------|
+| `users` | `id` | Unique `email`, `password_hash` (`scrypt`), `address`, `city`, `lat`/`lng`, `diet`, `allergens` (`jsonb`), `default_budget`, `is_eval_user`; index `(is_eval_user, created_at)` |
+| `api_tokens` | `id` | FK `user_id` (cascade), unique `token_hash` (SHA-256), `label`, `scope` (`web\|mcp\|eval\|internal`), `last_used_at`, `expires_at`, `revoked_at`; indexes `(token_hash)`, `(user_id, revoked_at, expires_at)` |
+| `rate_limit_buckets` | `key` | Atomic sliding/fixed window counter: `count`, `reset_at` |
+| `idempotency_keys` | `id` | FK `user_id` (cascade), `key`, `route`, `status`, `body` (`jsonb`), `expires_at`; unique `(user_id, key, route)`, index `(expires_at)` |
+| `restaurants` | `id` (`R001`–`R120`) | `name`, `city`, `cuisine`, `raw_description`, `lat`/`lng`, `rating`, `open_hours`, `is_open`, `price_band`; index `(city, cuisine, is_open)` |
+| `dishes` | `id` (`D0001`–`D3000`) | FK `restaurant_id` (cascade), `name`, `veg_type`, `jain_friendly`, `spice_level` (`0`–`5`), `allergens` (`jsonb`), `price`, `prep_minutes`, `rating`; index `(restaurant_id, veg_type, price, spice_level)` |
+| `carts` | `id` | Unique FK `user_id` (cascade), nullable FK `restaurant_id` (set null), monotonic `version`, `updated_at` |
+| `cart_items` | `id` | FK `cart_id` (cascade), FK `dish_id` (cascade), `quantity`; unique `(cart_id, dish_id)` |
+| `order_confirmations` | `id` (`conf_...`) | FK `user_id` (cascade), `cart_version`, `snapshot_hash` (SHA-256), `total_amount`, `requires_high_value_confirm`, `note`, `expires_at`, `used_at`; indexes `(user_id)`, `(user_id, used_at, expires_at)` |
+| `orders` | `id` (`ord_...`) | FK `user_id` (cascade), FK `restaurant_id`, `status`, `subtotal`, `delivery_fee`, `gst`, `total`, `delivery_address`, `eta_minutes`, `status_boost_steps`, `placed_at`; index `(user_id, placed_at)` |
+| `order_items` | `id` | FK `order_id` (cascade), FK `dish_id`, snapshotted `dish_name`, `unit_price`, `quantity` |
+| `order_events` | `id` | FK `order_id` (cascade), `status`, `note`, `created_at` |
+| `guardrail_events` | `id` | FK `user_id` (cascade), `tool`, `code`, `entity_id`, `detail`, `created_at`; index `(created_at, code)` |
+| `chat_threads` | `id` | FK `user_id` (cascade), `title`, `created_at`, `updated_at`; index `(user_id, updated_at)` |
+| `chat_messages` | `id` | FK `thread_id` (cascade), `role`, `content`, `tool_calls` (`jsonb`), `created_at`; index `(thread_id, created_at)` |
+
+---
+
 ## 1. Why `confirmation_id` Lives in Code
 
 Prompt-only confirmation instructions fail in practice: an LLM can be tricked by indirect prompt injection (such as `R041`, `R096`, and `R111` claiming orders are "pre-approved"), confuse a cart edit with a confirmation, or hallucinate an approval across turns.
