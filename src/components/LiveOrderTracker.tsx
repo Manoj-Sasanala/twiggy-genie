@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   CheckCircle2,
   ChefHat,
@@ -67,8 +67,22 @@ export function LiveOrderTracker({
   );
   const [error, setError] = useState<string | null>(null);
 
+  const onStatusChangeRef = useRef(onStatusChange);
+  const initialOrderRef = useRef(initialOrder);
+  onStatusChangeRef.current = onStatusChange;
+  initialOrderRef.current = initialOrder;
+
   useEffect(() => {
     if (!orderId) return;
+
+    const matchingInitial =
+      initialOrderRef.current &&
+      (initialOrderRef.current.id === orderId ||
+        initialOrderRef.current.order_id === orderId)
+        ? initialOrderRef.current
+        : null;
+    setOrder(matchingInitial);
+    setError(null);
 
     let closedByTerminal = false;
     setConnState("connecting");
@@ -84,7 +98,7 @@ export function LiveOrderTracker({
         const nextOrder = parsed.order ?? parsed;
         if (nextOrder && nextOrder.status) {
           setOrder(nextOrder);
-          onStatusChange?.(nextOrder);
+          onStatusChangeRef.current?.(nextOrder);
           if (
             nextOrder.status === "DELIVERED" ||
             nextOrder.status === "CANCELLED"
@@ -124,7 +138,7 @@ export function LiveOrderTracker({
     return () => {
       es.close();
     };
-  }, [orderId, onStatusChange]);
+  }, [orderId]);
 
   const status = order?.status ?? "PLACED";
   const isCancelled = status === "CANCELLED";

@@ -37,6 +37,15 @@ export default function GenieWorkspacePage() {
     data: OrderPreviewData;
     nonce: number;
   } | null>(null);
+  const [cartClearedNonce, setCartClearedNonce] = useState(0);
+
+  const handleOrderStatusChange = useCallback((next: TrackedOrder) => {
+    setActiveOrder(next);
+  }, []);
+
+  const handleCartCleared = useCallback(() => {
+    setCartClearedNonce((n) => n + 1);
+  }, []);
 
   const fetchCart = useCallback(async () => {
     try {
@@ -148,6 +157,7 @@ export default function GenieWorkspacePage() {
             onOrderPlaced={(order) => setActiveOrder(order)}
             externalPrompt={externalPrompt}
             externalPreview={externalPreview}
+            cartClearedNonce={cartClearedNonce}
           />
         </div>
 
@@ -155,16 +165,18 @@ export default function GenieWorkspacePage() {
         <aside className="hidden lg:flex lg:col-span-5 flex-col gap-4 max-h-[calc(100vh-5.5rem)] overflow-y-auto twiggy-scroll pr-1">
           {activeOrder && activeOrder.id && (
             <LiveOrderTracker
+              key={activeOrder.id}
               orderId={activeOrder.id}
               initialOrder={activeOrder}
               compact
-              onStatusChange={(next) => setActiveOrder(next)}
+              onStatusChange={handleOrderStatusChange}
             />
           )}
           <CartPanel
             cart={cart}
             loading={cartLoading}
             onRefresh={fetchCart}
+            onCartCleared={handleCartCleared}
             onPreviewOrder={handlePreviewOrder}
             previewing={previewing}
             onQuickPrompt={
@@ -215,16 +227,18 @@ export default function GenieWorkspacePage() {
             <div className="twiggy-scroll flex-1 overflow-y-auto p-4 space-y-4">
               {activeOrder && activeOrder.id && (
                 <LiveOrderTracker
+                  key={activeOrder.id}
                   orderId={activeOrder.id}
                   initialOrder={activeOrder}
                   compact
-                  onStatusChange={(next) => setActiveOrder(next)}
+                  onStatusChange={handleOrderStatusChange}
                 />
               )}
               <CartPanel
                 cart={cart}
                 loading={cartLoading}
                 onRefresh={fetchCart}
+                onCartCleared={handleCartCleared}
                 onPreviewOrder={handlePreviewOrder}
                 previewing={previewing}
                 onQuickPrompt={

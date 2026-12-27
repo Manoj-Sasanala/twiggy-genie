@@ -71,6 +71,7 @@ interface CartPanelProps {
   cart: CartData | null;
   loading?: boolean;
   onRefresh: () => Promise<void>;
+  onCartCleared?: () => void;
   onPreviewOrder: () => Promise<void>;
   previewing?: boolean;
   onQuickPrompt?: (prompt: string) => void;
@@ -103,6 +104,7 @@ export function CartPanel({
   cart,
   loading = false,
   onRefresh,
+  onCartCleared,
   onPreviewOrder,
   previewing = false,
   onQuickPrompt,
@@ -183,7 +185,9 @@ export function CartPanel({
         });
         setError(data?.error?.message ?? "Could not update cart item.");
       } else {
+        const willBeEmpty = items.length === 1 && newQty <= 0;
         await onRefresh();
+        if (willBeEmpty) onCartCleared?.();
         setOptimisticQty((prev) => {
           const next = { ...prev };
           delete next[dishId];
@@ -213,6 +217,7 @@ export function CartPanel({
       } else {
         setOptimisticQty({});
         await onRefresh();
+        onCartCleared?.();
       }
     } catch {
       setError("Network error while clearing cart.");

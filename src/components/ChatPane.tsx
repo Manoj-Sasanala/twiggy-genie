@@ -46,6 +46,7 @@ export interface ChatMessageItem {
   traces?: ToolTraceItem[];
   preview?: OrderPreviewData;
   previewConfirmed?: boolean;
+  previewSuperseded?: boolean;
   placedOrder?: TrackedOrder;
   error?: string;
   latencyMs?: number;
@@ -87,6 +88,7 @@ interface ChatPaneProps {
   onOrderPlaced: (order: TrackedOrder) => void;
   externalPrompt?: { text: string; nonce: number } | null;
   externalPreview?: { data: OrderPreviewData; nonce: number } | null;
+  cartClearedNonce?: number;
 }
 
 function getIstGreeting(): { heading: string; slotLabel: string; emoji: string } {
@@ -201,6 +203,7 @@ export function ChatPane({
   onOrderPlaced,
   externalPrompt,
   externalPreview,
+  cartClearedNonce = 0,
 }: ChatPaneProps) {
   const [threadId, setThreadId] = useState<string | null>(null);
   const [messages, setMessages] = useState<ChatMessageItem[]>([]);
@@ -219,6 +222,7 @@ export function ChatPane({
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const lastExternalNonceRef = useRef<number | null>(null);
   const lastPreviewNonceRef = useRef<number | null>(null);
+  const lastCartClearedNonceRef = useRef<number>(cartClearedNonce);
 
   const [greeting, setGreeting] = useState<{
     heading: string;
@@ -640,6 +644,19 @@ export function ChatPane({
     ]);
   }, [externalPreview]);
 
+  // Triggered when CartPanel clears the cart or deletes the last item
+  useEffect(() => {
+    if (cartClearedNonce === lastCartClearedNonceRef.current) return;
+    lastCartClearedNonceRef.current = cartClearedNonce;
+    setMessages((prev) =>
+      prev.map((m) =>
+        m.preview && !m.previewConfirmed
+          ? { ...m, previewSuperseded: true }
+          : m
+      )
+    );
+  }, [cartClearedNonce]);
+
   function toggleVoiceInput() {
     if (!speechSupported || typeof window === "undefined") return;
     if (listening && recognitionRef.current) {
@@ -883,7 +900,9 @@ export function ChatPane({
               const isSuperseded =
                 Boolean(msg.preview) &&
                 !msg.previewConfirmed &&
-                (msgIdx < latestPreviewIdx || msgIdx < latestOrderIdx);
+                (Boolean(msg.previewSuperseded) ||
+                  msgIdx < latestPreviewIdx ||
+                  msgIdx < latestOrderIdx);
 
               return (
                 <div
