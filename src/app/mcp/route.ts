@@ -6,6 +6,7 @@ import { createTwiggyMcpServer } from "@/lib/mcp/server";
 import { applyRateLimitHeaders, checkRateLimit } from "@/lib/rate-limit";
 
 export const dynamic = "force-dynamic";
+export const maxDuration = 60;
 
 const MCP_RATE_LIMIT = 120;
 const MCP_RATE_WINDOW_MS = 60_000;

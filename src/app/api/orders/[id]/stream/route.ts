@@ -3,6 +3,7 @@ import { requireAuth } from "@/lib/auth";
 import { getOrderStatusSnapshot, trackOrder } from "@/lib/commerce";
 
 export const dynamic = "force-dynamic";
+export const maxDuration = 60;
 
 const FAST_POLL_MS = 2000;
 const SLOW_POLL_MS = 5000;

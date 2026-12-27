@@ -27,6 +27,7 @@ import { applyRateLimitHeaders, checkRateLimit } from "@/lib/rate-limit";
 import { TwiggyError } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
+export const maxDuration = 60;
 
 const INTERNAL_CHAT_TOKEN_TTL_MS = 5 * 60_000;
 const CHAT_RATE_LIMIT = 25;
