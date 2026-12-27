@@ -904,17 +904,23 @@ export async function previewOrder(
   }
 
   if (cartSummary.blocking_reasons.length > 0) {
+    const joined = cartSummary.blocking_reasons.join(" ");
+    const code = /currently closed/i.test(joined)
+      ? "RESTAURANT_CLOSED"
+      : /not Jain-friendly|violates your .* diet/i.test(joined)
+        ? "DIET_VIOLATION"
+        : "ALLERGEN_CONFLICT";
     await logGuardrailEvent({
       userId: freshUser.id,
       tool: "preview_order",
-      code: "ALLERGEN_CONFLICT",
+      code,
       entityId: cartSummary.restaurant.id,
-      detail: cartSummary.blocking_reasons.join(" "),
+      detail: joined,
     });
     throw new TwiggyError(
-      "ALLERGEN_CONFLICT",
-      422,
-      cartSummary.blocking_reasons.join(" "),
+      code,
+      code === "RESTAURANT_CLOSED" ? 409 : 422,
+      joined,
     );
   }
 
@@ -975,11 +981,18 @@ export async function previewOrder(
     note: input.note ?? null,
     user_budget: freshUser.defaultBudget,
     budget_exceeded: cartSummary.budget_exceeded,
+    ...(cartSummary.budget_exceeded
+      ? {
+          budget_warning: `Order total ₹${cartSummary.total} exceeds your default budget of ₹${freshUser.defaultBudget} (by ₹${cartSummary.total - freshUser.defaultBudget}).`,
+        }
+      : {}),
     requires_high_value_confirm: requiresHighValueConfirm,
     high_value_threshold: HIGH_VALUE_THRESHOLD_INR,
     message: requiresHighValueConfirm
       ? `Order total ₹${cartSummary.total} exceeds ₹${HIGH_VALUE_THRESHOLD_INR}. Two explicit confirmations are required before placing this order.`
-      : `Preview ready for ₹${cartSummary.total}. Ask the user to confirm before calling place_order.`,
+      : cartSummary.budget_exceeded
+        ? `Preview ready for ₹${cartSummary.total}, which exceeds your ₹${freshUser.defaultBudget} budget. Ask the user to confirm before calling place_order.`
+        : `Preview ready for ₹${cartSummary.total}. Ask the user to confirm before calling place_order.`,
   };
 }
 
@@ -1289,21 +1302,30 @@ export async function trackOrder(user: AuthUser, orderId: string) {
     const [updated] = await db
       .update(orders)
       .set({ status: computedStatus, updatedAt: now })
-      .where(eq(orders.id, order.id))
+      .where(and(eq(orders.id, order.id), eq(orders.status, order.status)))
       .returning();
-    if (updated) order = updated;
 
-    if (oldIdx !== -1 && newIdx > oldIdx) {
-      const toInsert = ACTIVE_PROGRESSION_STATUSES.slice(oldIdx + 1, newIdx + 1);
-      for (const st of toInsert) {
-        await db.insert(orderEvents).values({
-          id: `oe_${crypto.randomUUID()}`,
-          orderId: order.id,
-          status: st,
-          note: eventNoteForStatus(st),
-          createdAt: now,
-        });
+    if (updated) {
+      order = updated;
+      if (oldIdx !== -1 && newIdx > oldIdx) {
+        const toInsert = ACTIVE_PROGRESSION_STATUSES.slice(oldIdx + 1, newIdx + 1);
+        for (const st of toInsert) {
+          await db.insert(orderEvents).values({
+            id: `oe_${crypto.randomUUID()}`,
+            orderId: order.id,
+            status: st,
+            note: eventNoteForStatus(st),
+            createdAt: now,
+          });
+        }
       }
+    } else {
+      const [latest] = await db
+        .select()
+        .from(orders)
+        .where(eq(orders.id, order.id))
+        .limit(1);
+      if (latest) order = latest;
     }
   }
 

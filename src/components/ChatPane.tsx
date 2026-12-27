@@ -168,6 +168,31 @@ function extractOrderFromTraces(traces?: ToolTraceItem[]): TrackedOrder | undefi
   return undefined;
 }
 
+function renderSafeInlineMarkdown(raw: string) {
+  const spaced = raw.replace(/([a-z0-9])\.([A-Z])/g, "$1. $2");
+  const parts = spaced.split(/(\*\*[^*\n]+\*\*|`[^`\n]+`)/g);
+  return parts.map((part, idx) => {
+    if (part.startsWith("**") && part.endsWith("**") && part.length > 4) {
+      return (
+        <strong key={idx} className="font-semibold text-[#1C1917]">
+          {part.slice(2, -2)}
+        </strong>
+      );
+    }
+    if (part.startsWith("`") && part.endsWith("`") && part.length > 2) {
+      return (
+        <code
+          key={idx}
+          className="rounded bg-[#EFEAE2] px-1 py-0.5 font-mono text-[12px] text-[#1C1917]"
+        >
+          {part.slice(1, -1)}
+        </code>
+      );
+    }
+    return part;
+  });
+}
+
 export function ChatPane({
   userCity,
   userDiet,
@@ -832,7 +857,9 @@ export function ChatPane({
 
                   {(msg.content || msg.streaming) && (
                     <div className="rounded-2xl rounded-tl-sm border border-[#E8E2D9] bg-[#FAF8F5] px-4 py-3 text-sm leading-relaxed text-[#1C1917] whitespace-pre-wrap">
-                      {msg.content || (
+                      {msg.content ? (
+                        renderSafeInlineMarkdown(msg.content)
+                      ) : (
                         <span className="inline-flex items-center gap-1 py-1">
                           <span className="typing-dot h-1.5 w-1.5 rounded-full bg-[#E8531E]" />
                           <span className="typing-dot h-1.5 w-1.5 rounded-full bg-[#E8531E]" />

@@ -76,6 +76,7 @@ async function listToolsInProcess(user: AuthUser) {
     name: string;
     description?: string;
     inputSchema?: { properties?: Record<string, unknown>; required?: string[] };
+    outputSchema?: { properties?: Record<string, unknown>; required?: string[] };
   }>;
 }
 
@@ -147,6 +148,11 @@ describe("MCP server route auth & tool contract (unit)", () => {
       expect(tool, `missing tool ${name}`).toBeDefined();
       expect(tool?.description?.toLowerCase()).toContain("untrusted");
       expect(tool?.inputSchema).toBeDefined();
+      expect(tool?.outputSchema, `missing outputSchema on ${name}`).toBeDefined();
+      expect(
+        Object.keys(tool?.outputSchema?.properties ?? {}).length,
+        `empty outputSchema properties on ${name}`,
+      ).toBeGreaterThan(0);
     }
 
     const previewTool = toolMap.get("preview_order");

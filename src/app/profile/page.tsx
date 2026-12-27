@@ -59,6 +59,7 @@ export default function ProfilePage() {
 
   // MCP token setup
   const [minting, setMinting] = useState(false);
+  const [tokenLabel, setTokenLabel] = useState("");
   const [mcpToken, setMcpToken] = useState<string | null>(null);
   const [tokenError, setTokenError] = useState<string | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
@@ -173,7 +174,9 @@ export default function ProfilePage() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "include",
-        body: JSON.stringify({ label: "External MCP Client" }),
+        body: JSON.stringify({
+          label: tokenLabel.trim() || "External MCP Client",
+        }),
       });
       const data = await res.json().catch(() => null);
       if (!res.ok) {
@@ -491,6 +494,14 @@ export default function ProfilePage() {
 
           {/* Mint Token Button */}
           <div className="space-y-2">
+            <input
+              type="text"
+              value={tokenLabel}
+              onChange={(e) => setTokenLabel(e.target.value)}
+              placeholder="Optional token label (e.g. Claude Desktop, Cursor)"
+              maxLength={80}
+              className="w-full rounded-xl border border-[#E8E2D9] bg-[#FAF8F5] px-3 py-2 text-xs text-[#1C1917] placeholder:text-[#9A9086] focus:border-[#E8531E] focus:bg-white focus:outline-none"
+            />
             <button
               type="button"
               disabled={minting}

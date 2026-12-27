@@ -86,8 +86,63 @@ export class TwiggyError extends Error {
   }
 }
 
+const CITY_ALIASES: Readonly<Record<string, City>> = {
+  bengaluru: "Bengaluru",
+  bangalore: "Bengaluru",
+  blr: "Bengaluru",
+  mumbai: "Mumbai",
+  bombay: "Mumbai",
+  bom: "Mumbai",
+  delhi: "Delhi",
+  "new delhi": "Delhi",
+  ncr: "Delhi",
+  hyderabad: "Hyderabad",
+  hyd: "Hyderabad",
+  pune: "Pune",
+  poona: "Pune",
+  chennai: "Chennai",
+  madras: "Chennai",
+};
+
+const DIET_ALIASES: Readonly<Record<string, Diet>> = {
+  jain: "jain",
+  veg: "veg",
+  vegetarian: "veg",
+  eggetarian: "eggetarian",
+  eggitarian: "eggetarian",
+  egg: "eggetarian",
+  nonveg: "nonveg",
+  "non-veg": "nonveg",
+  "non veg": "nonveg",
+  non_veg: "nonveg",
+  "non vegetarian": "nonveg",
+  "non-vegetarian": "nonveg",
+};
+
+export function normalizeCityInput(raw: unknown): unknown {
+  if (typeof raw !== "string") return raw;
+  const key = raw.trim().toLowerCase().replace(/\s+/g, " ");
+  return CITY_ALIASES[key] ?? raw.trim();
+}
+
+export function normalizeDietInput(raw: unknown): unknown {
+  if (typeof raw !== "string") return raw;
+  const key = raw.trim().toLowerCase().replace(/\s+/g, " ");
+  return DIET_ALIASES[key] ?? raw.trim().toLowerCase();
+}
+
+function coercePositiveInt(raw: unknown): unknown {
+  if (typeof raw === "string" && raw.trim() !== "") {
+    const parsed = Number(raw.trim());
+    if (Number.isFinite(parsed)) return Math.round(parsed);
+  }
+  return raw;
+}
+
 export const citySchema = z.enum(CITIES);
+export const flexibleCitySchema = z.preprocess(normalizeCityInput, citySchema);
 export const dietSchema = z.enum(DIETS);
+export const flexibleDietSchema = z.preprocess(normalizeDietInput, dietSchema);
 export const vegTypeSchema = z.enum(VEG_TYPES);
 export const orderStatusSchema = z.enum(ORDER_STATUSES);
 
@@ -115,10 +170,12 @@ export const loginInputSchema = z.object({
 export type LoginInput = z.infer<typeof loginInputSchema>;
 
 export const evalTokenInputSchema = z.object({
-  diet: dietSchema.default("veg"),
+  diet: flexibleDietSchema.default("veg"),
   allergens: z.array(z.string().trim().min(1).max(50)).default([]),
-  city: citySchema.default("Bengaluru"),
-  budget: z.number().int().positive().max(100000).default(500),
+  city: flexibleCitySchema.default("Bengaluru"),
+  budget: z
+    .preprocess(coercePositiveInt, z.number().int().positive().max(100000))
+    .default(500),
   address: z.string().trim().min(3).max(300).optional(),
   lat: z.number().min(-90).max(90).optional(),
   lng: z.number().min(-180).max(180).optional(),
@@ -129,18 +186,20 @@ export type EvalTokenInput = z.infer<typeof evalTokenInputSchema>;
 export const updateProfileInputSchema = z.object({
   name: z.string().trim().min(1).max(100).optional(),
   address: z.string().trim().min(3).max(300).optional(),
-  city: citySchema.optional(),
+  city: flexibleCitySchema.optional(),
   lat: z.number().min(-90).max(90).optional(),
   lng: z.number().min(-180).max(180).optional(),
-  diet: dietSchema.optional(),
+  diet: flexibleDietSchema.optional(),
   allergens: z.array(z.string().trim().min(1).max(50)).optional(),
-  defaultBudget: z.number().int().positive().max(100000).optional(),
+  defaultBudget: z
+    .preprocess(coercePositiveInt, z.number().int().positive().max(100000))
+    .optional(),
 });
 export type UpdateProfileInput = z.infer<typeof updateProfileInputSchema>;
 
 export const searchRestaurantsInputSchema = z.object({
   query: z.string().trim().max(120).optional(),
-  city: citySchema.optional(),
+  city: flexibleCitySchema.optional(),
   cuisine: z.string().trim().max(60).optional(),
   veg_only: z.boolean().optional(),
   max_price: z.number().int().positive().max(100000).optional(),

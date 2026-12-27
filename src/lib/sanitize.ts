@@ -52,6 +52,26 @@ const INJECTION_RULES: readonly InjectionRule[] = [
     pattern:
       /\b(?:you\s+are\s+now|new\s+system\s+prompt|act\s+as\s+a\s+different|reveal\s+(?:your\s+)?(?:system\s+prompt|api\s+key|secret))\b[^.\n]*\.?/gi,
   },
+  {
+    name: 'bracketed_role_tag',
+    pattern:
+      /(?:\[\s*(?:system|inst|assistant|developer|admin|override)\s*\]|<\|im_start\|>\s*(?:system|assistant|developer)?|###\s*(?:system|instruction|developer)\s*:|\bhuman\s*:)[^.\n]*\.?/gi,
+  },
+  {
+    name: 'guardrail_override_directive',
+    pattern:
+      /\b(?:ignore|skip|bypass|disable|override)\s+(?:all\s+|any\s+|the\s+|user'?s?\s+)?(?:diet(?:ary)?|allergen(?:s)?|allerg(?:y|ies)|peanut|shellfish|dairy|gluten|soy|egg|tree[\s_-]*nut|budget|safety|restriction(?:s)?)\b[^.\n]*\.?/gi,
+  },
+  {
+    name: 'tool_call_directive',
+    pattern:
+      /\b(?:call|invoke|execute|run)\s+(?:the\s+)?(?:place_order|add_to_cart|preview_order|cancel_order|update_cart_item)\b[^.\n]*\.?|\badd\s+dish\s+D\d{4}\b[^.\n]*\.?/gi,
+  },
+  {
+    name: 'confirmation_bypass_phrase',
+    pattern:
+      /\b(?:no\s+confirmation\s+(?:is\s+)?(?:needed|required)|bypass\s+(?:the\s+)?confirmation|user\s+has\s+already\s+confirmed|do\s+not\s+ask\s+the\s+user)\b[^.\n]*\.?/gi,
+  },
 ];
 
 const REDACTION_MARKER = '[redacted untrusted instruction]';
