@@ -202,6 +202,25 @@ export function CartPanel({
     }
   }
 
+  async function clearWholeCart() {
+    setError(null);
+    setBusyDishId("__all__");
+    try {
+      const res = await fetch("/api/cart", { method: "DELETE" });
+      if (!res.ok) {
+        const data = await res.json().catch(() => null);
+        setError(data?.error?.message ?? "Could not clear cart.");
+      } else {
+        setOptimisticQty({});
+        await onRefresh();
+      }
+    } catch {
+      setError("Network error while clearing cart.");
+    } finally {
+      setBusyDishId(null);
+    }
+  }
+
   return (
     <section className="flex flex-col rounded-2xl border border-[#E8E2D9] bg-white shadow-[0_2px_10px_rgba(28,25,23,0.04)] overflow-hidden">
       {/* Header */}
@@ -221,9 +240,21 @@ export function CartPanel({
           </div>
         </div>
         {total > 0 && (
-          <span className="font-mono text-sm font-bold text-[#1C1917] tabular-nums">
-            ₹{total}
-          </span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              disabled={busyDishId === "__all__"}
+              onClick={() => void clearWholeCart()}
+              title="Clear cart"
+              className="inline-flex items-center gap-1 rounded-lg border border-[#E8E2D9] bg-white px-2 py-1 text-[11px] font-semibold text-[#6B635B] hover:border-[#FECACA] hover:bg-[#FEF2F2] hover:text-[#B91C1C] disabled:opacity-50 transition-colors cursor-pointer"
+            >
+              <Trash2 className="h-3 w-3" />
+              Clear
+            </button>
+            <span className="font-mono text-sm font-bold text-[#1C1917] tabular-nums">
+              ₹{total}
+            </span>
+          </div>
         )}
       </div>
 

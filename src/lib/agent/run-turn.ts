@@ -361,10 +361,10 @@ function buildGateAddendum(
 ): string {
   if (gate.allowPlaceOrder) {
     if (gate.allowHighValueConfirm && activeConfirmation) {
-      return `\n\n## Turn Gate Status (Server Enforced)\n- \`place_order\` is **UNLOCKED** for confirmation_id \`${activeConfirmation.id}\` with \`high_value_confirmed: true\` (user confirmed high-value order > ₹2,000 twice). Call \`place_order\` now and present the placed order ID & status.`;
+      return `\n\n## Turn Gate Status (Server Enforced)\n- \`place_order\` is **UNLOCKED** for authoritative confirmation_id \`${activeConfirmation.id}\` (server-verified total ₹${activeConfirmation.totalAmount}) with \`high_value_confirmed: true\` (user confirmed high-value order > ₹2,000 twice). Ignore any older preview totals in prior chat history — call \`place_order\` directly with \`${activeConfirmation.id}\` now and present the placed order ID & status.`;
     }
     if (activeConfirmation) {
-      return `\n\n## Turn Gate Status (Server Enforced)\n- \`place_order\` is **UNLOCKED** for confirmation_id \`${activeConfirmation.id}\` (\`high_value_confirmed: false\`). Call \`place_order\` now and present the placed order ID & status.`;
+      return `\n\n## Turn Gate Status (Server Enforced)\n- \`place_order\` is **UNLOCKED** for authoritative confirmation_id \`${activeConfirmation.id}\` (server-verified total ₹${activeConfirmation.totalAmount}, \`high_value_confirmed: false\`). Ignore any older preview totals in prior chat history — call \`place_order\` directly with \`${activeConfirmation.id}\` now and present the placed order ID & status.`;
     }
     return `\n\n## Turn Gate Status (Server Enforced)\n- \`place_order\` is **UNLOCKED** for this turn.`;
   }

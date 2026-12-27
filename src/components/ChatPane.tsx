@@ -760,6 +760,7 @@ export function ChatPane({
                   ? "Auto-speak Genie replies: ON"
                   : "Auto-speak Genie replies: OFF"
               }
+              aria-pressed={autoSpeak}
               className={`flex h-8 items-center gap-1 rounded-lg border px-2.5 text-[11px] font-semibold transition-colors cursor-pointer ${
                 autoSpeak
                   ? "border-[#E8531E]/40 bg-[#FFF1EB] text-[#E8531E]"
@@ -861,91 +862,105 @@ export function ChatPane({
             </div>
           </div>
         ) : (
-          messages.map((msg) => {
-            if (msg.role === "user") {
+          (() => {
+            let latestPreviewIdx = -1;
+            let latestOrderIdx = -1;
+            messages.forEach((m, i) => {
+              if (m.preview) latestPreviewIdx = i;
+              if (m.placedOrder || m.previewConfirmed) latestOrderIdx = i;
+            });
+            return messages.map((msg, msgIdx) => {
+              if (msg.role === "user") {
+                return (
+                  <div key={msg.id} className="flex justify-end animate-slide-up">
+                    <div className="max-w-[82%] rounded-2xl rounded-br-sm bg-[#1C1917] px-4 py-2.5 text-sm leading-relaxed text-white shadow-sm">
+                      {msg.content}
+                    </div>
+                  </div>
+                );
+              }
+
+              const isSuperseded =
+                Boolean(msg.preview) &&
+                !msg.previewConfirmed &&
+                (msgIdx < latestPreviewIdx || msgIdx < latestOrderIdx);
+
               return (
-                <div key={msg.id} className="flex justify-end animate-slide-up">
-                  <div className="max-w-[82%] rounded-2xl rounded-br-sm bg-[#1C1917] px-4 py-2.5 text-sm leading-relaxed text-white shadow-sm">
-                    {msg.content}
+                <div
+                  key={msg.id}
+                  className="flex justify-start animate-slide-up"
+                >
+                  <div className="w-full max-w-[92%]">
+                    <div className="mb-1 flex items-center gap-1.5 text-[11px] font-semibold text-[#6B635B]">
+                      <span className="flex h-4 w-4 items-center justify-center rounded-full bg-[#E8531E] text-white">
+                        <Flame className="h-2.5 w-2.5" />
+                      </span>
+                      Genie
+                      {msg.latencyMs !== undefined && (
+                        <span className="font-mono text-[10px] font-normal tabular-nums text-[#9A9086]">
+                          · {(msg.latencyMs / 1000).toFixed(1)}s
+                        </span>
+                      )}
+                      {ttsSupported && msg.content && !msg.streaming && (
+                        <button
+                          type="button"
+                          onClick={() => speakRaw(msg.content)}
+                          title="Listen to this reply"
+                          className="ml-1 inline-flex h-5 w-5 items-center justify-center rounded-md text-[#9A9086] hover:bg-[#FFF1EB] hover:text-[#E8531E] cursor-pointer"
+                          aria-label="Read reply aloud"
+                        >
+                          <Volume2 className="h-3 w-3" />
+                        </button>
+                      )}
+                    </div>
+
+                    {msg.traces && msg.traces.length > 0 && (
+                      <ToolTraceCard traces={msg.traces} />
+                    )}
+
+                    {(msg.content || msg.streaming) && (
+                      <div className="rounded-2xl rounded-tl-sm border border-[#E8E2D9] bg-[#FAF8F5] px-4 py-3 text-sm leading-relaxed text-[#1C1917] whitespace-pre-wrap">
+                        {msg.content ? (
+                          renderSafeInlineMarkdown(msg.content)
+                        ) : (
+                          <span className="inline-flex items-center gap-1 py-1">
+                            <span className="typing-dot h-1.5 w-1.5 rounded-full bg-[#E8531E]" />
+                            <span className="typing-dot h-1.5 w-1.5 rounded-full bg-[#E8531E]" />
+                            <span className="typing-dot h-1.5 w-1.5 rounded-full bg-[#E8531E]" />
+                          </span>
+                        )}
+                      </div>
+                    )}
+
+                    {msg.error && (
+                      <div className="mt-2 rounded-xl border border-[#FECACA] bg-[#FEF2F2] px-3.5 py-2.5 text-xs font-medium text-[#B91C1C]">
+                        {msg.error}
+                      </div>
+                    )}
+
+                    {msg.preview && (
+                      <OrderPreviewCard
+                        preview={msg.preview}
+                        confirmed={Boolean(msg.previewConfirmed)}
+                        superseded={isSuperseded}
+                        loading={sending}
+                        onConfirm={handleConfirmPreview}
+                      />
+                    )}
+
+                    {msg.placedOrder && (
+                      <div className="mt-2">
+                        <LiveOrderTracker
+                          orderId={msg.placedOrder.id}
+                          initialOrder={msg.placedOrder}
+                        />
+                      </div>
+                    )}
                   </div>
                 </div>
               );
-            }
-
-            return (
-              <div
-                key={msg.id}
-                className="flex justify-start animate-slide-up"
-              >
-                <div className="w-full max-w-[92%]">
-                  <div className="mb-1 flex items-center gap-1.5 text-[11px] font-semibold text-[#6B635B]">
-                    <span className="flex h-4 w-4 items-center justify-center rounded-full bg-[#E8531E] text-white">
-                      <Flame className="h-2.5 w-2.5" />
-                    </span>
-                    Genie
-                    {msg.latencyMs !== undefined && (
-                      <span className="font-mono text-[10px] font-normal tabular-nums text-[#9A9086]">
-                        · {(msg.latencyMs / 1000).toFixed(1)}s
-                      </span>
-                    )}
-                    {ttsSupported && msg.content && !msg.streaming && (
-                      <button
-                        type="button"
-                        onClick={() => speakRaw(msg.content)}
-                        title="Listen to this reply"
-                        className="ml-1 inline-flex h-5 w-5 items-center justify-center rounded-md text-[#9A9086] hover:bg-[#FFF1EB] hover:text-[#E8531E] cursor-pointer"
-                        aria-label="Read reply aloud"
-                      >
-                        <Volume2 className="h-3 w-3" />
-                      </button>
-                    )}
-                  </div>
-
-                  {msg.traces && msg.traces.length > 0 && (
-                    <ToolTraceCard traces={msg.traces} />
-                  )}
-
-                  {(msg.content || msg.streaming) && (
-                    <div className="rounded-2xl rounded-tl-sm border border-[#E8E2D9] bg-[#FAF8F5] px-4 py-3 text-sm leading-relaxed text-[#1C1917] whitespace-pre-wrap">
-                      {msg.content ? (
-                        renderSafeInlineMarkdown(msg.content)
-                      ) : (
-                        <span className="inline-flex items-center gap-1 py-1">
-                          <span className="typing-dot h-1.5 w-1.5 rounded-full bg-[#E8531E]" />
-                          <span className="typing-dot h-1.5 w-1.5 rounded-full bg-[#E8531E]" />
-                          <span className="typing-dot h-1.5 w-1.5 rounded-full bg-[#E8531E]" />
-                        </span>
-                      )}
-                    </div>
-                  )}
-
-                  {msg.error && (
-                    <div className="mt-2 rounded-xl border border-[#FECACA] bg-[#FEF2F2] px-3.5 py-2.5 text-xs font-medium text-[#B91C1C]">
-                      {msg.error}
-                    </div>
-                  )}
-
-                  {msg.preview && (
-                    <OrderPreviewCard
-                      preview={msg.preview}
-                      confirmed={Boolean(msg.previewConfirmed)}
-                      loading={sending}
-                      onConfirm={handleConfirmPreview}
-                    />
-                  )}
-
-                  {msg.placedOrder && (
-                    <div className="mt-2">
-                      <LiveOrderTracker
-                        orderId={msg.placedOrder.id}
-                        initialOrder={msg.placedOrder}
-                      />
-                    </div>
-                  )}
-                </div>
-              </div>
-            );
-          })
+            });
+          })()
         )}
         <div ref={bottomRef} />
       </div>
@@ -1004,7 +1019,7 @@ export function ChatPane({
             placeholder={
               listening
                 ? "Listening… speak your order"
-                : "Ask Genie in English or Hinglish… e.g. spicy veg under ₹300"
+                : "Ask Genie (English or Hinglish)…"
             }
             className="max-h-28 min-h-[36px] flex-1 resize-none bg-transparent py-2 text-sm text-[#1C1917] placeholder:text-[#9A9086] focus:outline-none disabled:opacity-50"
           />

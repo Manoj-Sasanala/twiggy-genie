@@ -129,21 +129,12 @@ export function evaluatePlaceOrderGate(
     };
   }
 
-  const previewIndex = findLatestPreviewIndex(history, activeConfirmation.id);
-  if (previewIndex === -1) {
-    return {
-      allowPlaceOrder: false,
-      allowHighValueConfirm: false,
-      reason:
-        'NO_PRIOR_PREVIEW: A prior assistant turn with preview_order for this confirmation_id is required before place_order.',
-    };
-  }
-
   const isHighValue =
     activeConfirmation.requiresHighValueConfirm ||
     activeConfirmation.totalAmount > HIGH_VALUE_THRESHOLD_INR;
 
-  // Verified UI button confirmation path
+  // Verified UI button confirmation path (supports previews created via CartPanel REST
+  // /api/orders/preview as well as chat tool previews — activeConfirmation is loaded from DB).
   if (confirmAction && confirmAction.confirmationId === activeConfirmation.id) {
     if (!isHighValue) {
       return {
@@ -164,6 +155,16 @@ export function evaluatePlaceOrderGate(
       allowHighValueConfirm: false,
       reason:
         'HIGH_VALUE_SECOND_CONFIRM_REQUIRED: This order exceeds ₹2,000 and requires explicit high-value acknowledgment.',
+    };
+  }
+
+  const previewIndex = findLatestPreviewIndex(history, activeConfirmation.id);
+  if (previewIndex === -1) {
+    return {
+      allowPlaceOrder: false,
+      allowHighValueConfirm: false,
+      reason:
+        'NO_PRIOR_PREVIEW: A prior assistant turn with preview_order for this confirmation_id is required before place_order.',
     };
   }
 

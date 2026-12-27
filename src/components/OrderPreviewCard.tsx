@@ -69,6 +69,7 @@ interface OrderPreviewCardProps {
     total: number;
   }) => void;
   disabled?: boolean;
+  superseded?: boolean;
   confirmed?: boolean;
   loading?: boolean;
 }
@@ -85,6 +86,7 @@ export function OrderPreviewCard({
   preview,
   onConfirm,
   disabled = false,
+  superseded = false,
   confirmed = false,
   loading = false,
 }: OrderPreviewCardProps) {
@@ -291,6 +293,10 @@ export function OrderPreviewCard({
           <div className="flex items-center justify-center gap-2 rounded-xl bg-[#ECFDF5] border border-[#BBF7D0] py-2.5 text-sm font-semibold text-[#15803D]">
             <CheckCircle2 className="h-4 w-4" />
             Order Confirmed & Placed
+          </div>
+        ) : superseded ? (
+          <div className="rounded-xl bg-[#F2EDE5] border border-[#E8E2D9] py-2.5 text-center text-xs font-semibold text-[#6B635B]">
+            Superseded — use the latest preview below.
           </div>
         ) : expired ? (
           <div className="rounded-xl bg-[#FEF2F2] border border-[#FECACA] py-2.5 text-center text-xs font-semibold text-[#B91C1C]">

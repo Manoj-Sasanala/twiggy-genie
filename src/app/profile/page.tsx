@@ -61,6 +61,7 @@ export default function ProfilePage() {
   const [minting, setMinting] = useState(false);
   const [tokenLabel, setTokenLabel] = useState("");
   const [mcpToken, setMcpToken] = useState<string | null>(null);
+  const [mcpTokenId, setMcpTokenId] = useState<string | null>(null);
   const [tokenError, setTokenError] = useState<string | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [origin, setOrigin] = useState("http://localhost:3000");
@@ -185,6 +186,7 @@ export default function ProfilePage() {
         );
       } else if (data?.token) {
         setMcpToken(String(data.token));
+        setMcpTokenId(data.tokenId ? String(data.tokenId) : null);
         void loadTokens();
       }
     } catch {
@@ -209,6 +211,10 @@ export default function ProfilePage() {
         setTokenError(data?.error?.message ?? "Failed to revoke token.");
       } else {
         setTokens((prev) => prev.filter((t) => t.id !== tokenId));
+        if (mcpTokenId && tokenId === mcpTokenId) {
+          setMcpToken(null);
+          setMcpTokenId(null);
+        }
       }
     } catch {
       setTokenError("Network error while revoking token.");
@@ -316,10 +322,14 @@ export default function ProfilePage() {
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
-              <label className="mb-1 block text-xs font-semibold text-[#1C1917]">
+              <label
+                htmlFor="profile-name"
+                className="mb-1 block text-xs font-semibold text-[#1C1917]"
+              >
                 Name
               </label>
               <input
+                id="profile-name"
                 type="text"
                 required
                 value={profile.name}
@@ -330,10 +340,14 @@ export default function ProfilePage() {
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-semibold text-[#1C1917]">
+              <label
+                htmlFor="profile-city"
+                className="mb-1 block text-xs font-semibold text-[#1C1917]"
+              >
                 City
               </label>
               <select
+                id="profile-city"
                 value={profile.city}
                 onChange={(e) =>
                   setProfile({ ...profile, city: e.target.value as City })
@@ -350,10 +364,14 @@ export default function ProfilePage() {
           </div>
 
           <div>
-            <label className="mb-1 block text-xs font-semibold text-[#1C1917]">
+            <label
+              htmlFor="profile-address"
+              className="mb-1 block text-xs font-semibold text-[#1C1917]"
+            >
               Default Delivery Address
             </label>
             <input
+              id="profile-address"
               type="text"
               required
               value={profile.address}
@@ -366,10 +384,14 @@ export default function ProfilePage() {
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
-              <label className="mb-1 block text-xs font-semibold text-[#1C1917]">
+              <label
+                htmlFor="profile-diet"
+                className="mb-1 block text-xs font-semibold text-[#1C1917]"
+              >
                 Diet
               </label>
               <select
+                id="profile-diet"
                 value={profile.diet}
                 onChange={(e) =>
                   setProfile({ ...profile, diet: e.target.value as Diet })
@@ -383,10 +405,14 @@ export default function ProfilePage() {
               </select>
             </div>
             <div>
-              <label className="mb-1 block text-xs font-semibold text-[#1C1917]">
+              <label
+                htmlFor="profile-budget"
+                className="mb-1 block text-xs font-semibold text-[#1C1917]"
+              >
                 Default Budget (₹)
               </label>
               <input
+                id="profile-budget"
                 type="number"
                 min={50}
                 max={100000}

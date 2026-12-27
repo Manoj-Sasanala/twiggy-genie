@@ -252,6 +252,9 @@ export default function StatusPage() {
                   ? ` · ${Math.round(cache.ageMs / 1000)}s old`
                   : ""}
               </p>
+              <p className="mt-0.5 text-[10px] text-[#9A9086]">
+                Per-instance lazy cache (5m TTL)
+              </p>
             </div>
 
             {/* Guardrail Blocks 24h */}

@@ -117,7 +117,7 @@ export function Navbar() {
         </Link>
 
         {/* Desktop Nav */}
-        <nav className="hidden md:flex items-center gap-1 rounded-full border border-[#E8E2D9] bg-white p-1 shadow-[0_1px_2px_rgba(28,25,23,0.04)]">
+        <nav className="hidden lg:flex items-center gap-1 rounded-full border border-[#E8E2D9] bg-white p-1 shadow-[0_1px_2px_rgba(28,25,23,0.04)]">
           {NAV_LINKS.map(({ href, label, icon: Icon }) => {
             const active =
               href === "/" ? pathname === "/" : pathname.startsWith(href);
@@ -139,7 +139,7 @@ export function Navbar() {
         </nav>
 
         {/* Right User Context */}
-        <div className="hidden md:flex items-center gap-2.5">
+        <div className="hidden lg:flex items-center gap-2.5">
           {loaded && user ? (
             <>
               <Link
@@ -191,7 +191,7 @@ export function Navbar() {
         <button
           type="button"
           onClick={() => setMobileOpen((v) => !v)}
-          className="flex md:hidden h-9 w-9 items-center justify-center rounded-xl border border-[#E8E2D9] bg-white text-[#1C1917]"
+          className="flex lg:hidden h-9 w-9 items-center justify-center rounded-xl border border-[#E8E2D9] bg-white text-[#1C1917]"
           aria-label="Toggle navigation menu"
         >
           {mobileOpen ? <X className="h-4.5 w-4.5" /> : <Menu className="h-4.5 w-4.5" />}
@@ -200,7 +200,7 @@ export function Navbar() {
 
       {/* Mobile Dropdown */}
       {mobileOpen && (
-        <div className="border-t border-[#E8E2D9] bg-white px-4 py-3 md:hidden">
+        <div className="border-t border-[#E8E2D9] bg-white px-4 py-3 lg:hidden">
           <div className="flex flex-col gap-1">
             {NAV_LINKS.map(({ href, label, icon: Icon }) => {
               const active =
